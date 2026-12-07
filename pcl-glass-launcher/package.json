@@ -1,6 +1,6 @@
 {
   "name": "leo-minecraft-launcher",
-  "version": "1.0.0",
+  "version": "1.7.1",
   "description": "Leo Minecraft Launcher (LML) — Liquid Glass styled Minecraft launcher client.",
   "type": "module",
   "main": "electron/main.cjs",

@@ -511,16 +511,20 @@ async function downloadMod(project, version, instance=version, releaseId, shader
   return file.filename;
 }
 async function installForgeFamily(version,id,framework,settings) {
-  const match=/^1\.(\d+)\.(\d+)$/.exec(version);
-  if(!match || Number(match[1])<20) throw Error("此版提供 Minecraft 1.20.x 以上的 Forge／NeoForge 安裝");
+  const match=/^1\.(\d+)(?:\.(\d+))?$/.exec(version);
   const isNeo=framework==="neoforge";
+  if(!match) throw Error("找不到 "+version+" 的 "+framework+" 安裝格式，請選擇官方支援的 Minecraft 正式版");
+  const minor=Number(match[1]);
+  const patch=Number(match[2] || 0);
+  if(isNeo && (minor<20 || minor===20 && patch<2)) throw Error("此 Minecraft 版本請選 Forge。NeoForge 安裝從 1.20.2 起支援。");
+  if(!isNeo && minor<17) throw Error("此啟動器的 Forge 安裝支援從 Minecraft 1.17 起。");
   const origin=isNeo?"https://maven.neoforged.net/releases/":"https://maven.minecraftforge.net/";
   const group=isNeo?"net/neoforged/neoforge":"net/minecraftforge/forge";
   let build;
   if(isNeo) {
     const response=await fetch(origin+group+"/maven-metadata.xml",{signal:AbortSignal.timeout(15000)});
     if(!response.ok) throw Error("NeoForge 版本清單無法讀取");
-    const prefix=match[1]+"."+match[2]+".";
+    const prefix=minor+"."+patch+".";
     build=[...(await response.text()).matchAll(/<version>([\d.]+)<\/version>/g)].map(m=>m[1]).filter(v=>v.startsWith(prefix)).sort((a,b)=>b.localeCompare(a,undefined,{numeric:true}))[0];
   } else {
     const {promos}=await getJson("https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json");
@@ -603,6 +607,7 @@ module.exports = {
   launchVersion,
   offlineUUID,
 };
+
 
 
 
