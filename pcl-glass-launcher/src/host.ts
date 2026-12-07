@@ -1,0 +1,86 @@
+export interface JavaState {
+  available: boolean;
+  source: "system" | "portable" | "none";
+  path: string | null;
+  downloading: boolean;
+  progress: number;
+}
+
+export interface LaunchAccount {
+  username: string;
+  uuid?: string;
+  type: "microsoft" | "offline";
+  accessToken?: string;
+  memoryMb?: number;
+}
+
+declare global {
+  interface Window {
+    lml?: {
+      discoverInstances:()=>Promise<{id:string;version:string;loader:import("./data/types").Loader}[]>;
+      lookupSkin:(name:string)=>Promise<{name:string;image:string}>;
+      importSkin:()=>Promise<{name:string;image:string}|null>;
+      readFavorites:()=>Promise<import("./views/ModPage").ModHit[]>;
+      toggleFavorite:(mod:import("./views/ModPage").ModHit)=>Promise<import("./views/ModPage").ModHit[]>;
+      news:()=>Promise<{title:string;date:string;text:string;readMoreLink?:string}[]>;
+      installFabric:(version:string,instance:string)=>Promise<string>;
+      instanceFiles:(instance:string,shader?:boolean)=>Promise<string[]>;
+      downloadMod: (project: string, version: string, instance?:string,release?:string,shader?:boolean) => Promise<string>;
+      getJavaState: () => Promise<JavaState>;
+      ensureJava: () => Promise<JavaState>;
+      chooseJava:()=>Promise<string>;
+      configureInstance:(version:string,settings:{loader:string;javaPath:string;memoryMb:number|null;args:string;uncapFps?:boolean})=>Promise<string>;
+      listVersions: (force?:boolean) => Promise<{ id: string; type: string; url: string }[]>;
+      downloadVersion: (id: string) => Promise<unknown>;
+      launchVersion: (id: string, account: LaunchAccount) => Promise<{ pid: number; gameDir: string }>;
+      onJavaProgress: (cb: (d: { progress: number; stage: string }) => void) => () => void;
+      onDownloadProgress: (cb: (d: { id: string; stage: string; progress: number }) => void) => () => void;
+      onLaunchLog: (cb: (d: { line: string }) => void) => () => void;
+      onLaunchExit: (cb: (d: { code: number | null }) => void) => () => void;
+    };
+  }
+}
+
+const lml = () => window.lml;
+
+export const isDesktop = () => typeof window !== "undefined" && !!window.lml;
+
+export async function getJavaState(): Promise<JavaState | null> {
+  return lml()?.getJavaState?.() ?? null;
+}
+
+export async function listRemoteVersions(force=false) {
+  return (await lml()?.listVersions?.(force)) ?? [];
+}
+
+export async function downloadVersion(id: string) {
+  return lml()?.downloadVersion?.(id);
+}
+
+export async function launchVersion(id: string, account: LaunchAccount) {
+  return lml()?.launchVersion?.(id, account);
+}
+
+export function onLaunchLog(cb: (d: { line: string }) => void) {
+  return lml()?.onLaunchLog?.(cb);
+}
+
+export function onLaunchExit(cb: (d: { code: number | null }) => void) {
+  return lml()?.onLaunchExit?.(cb);
+}
+
+export function onDownloadProgress(cb: (d: { id: string; stage: string; progress: number }) => void) {
+  return lml()?.onDownloadProgress?.(cb);
+}
+
+export function onJavaProgress(cb: (d: { progress: number; stage: string }) => void) {
+  return lml()?.onJavaProgress?.(cb);
+}
+
+
+
+
+
+
+
+

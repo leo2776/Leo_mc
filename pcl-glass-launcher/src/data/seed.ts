@@ -1,0 +1,73 @@
+import type { AppState } from "./types";
+
+export const seedState = (): AppState => ({
+  versions: [
+    { id: "1.21.1", label: "1.21.1", kind: "release", loader: "vanilla", installed: true, isDefault: true, lastPlayed: "2026-12-05 21:14", sizeMb: 184, isolated: true },
+    { id: "1.20.1-fabric", label: "1.20.1 · Fabric", kind: "release", loader: "fabric", installed: true, isDefault: false, lastPlayed: "2026-11-28 18:02", sizeMb: 212, isolated: true },
+    { id: "1.19.2-forge", label: "1.19.2 · Forge", kind: "release", loader: "forge", installed: true, isDefault: false, lastPlayed: "2026-11-20 20:47", sizeMb: 246, isolated: false },
+    { id: "1.21.4", label: "1.21.4", kind: "release", loader: "vanilla", installed: false, isDefault: false, sizeMb: 188, isolated: true },
+    { id: "1.21.3", label: "1.21.3", kind: "release", loader: "vanilla", installed: false, isDefault: false, sizeMb: 187, isolated: true },
+    { id: "1.20.4", label: "1.20.4", kind: "release", loader: "vanilla", installed: false, isDefault: false, sizeMb: 181, isolated: true },
+    { id: "1.20.1", label: "1.20.1", kind: "release", loader: "vanilla", installed: false, isDefault: false, sizeMb: 176, isolated: true },
+    { id: "1.18.2", label: "1.18.2", kind: "release", loader: "vanilla", installed: false, isDefault: false, sizeMb: 163, isolated: true },
+    { id: "1.16.5", label: "1.16.5", kind: "release", loader: "vanilla", installed: false, isDefault: false, sizeMb: 142, isolated: true },
+    { id: "25w51a", label: "25w51a", kind: "snapshot", loader: "vanilla", installed: false, isDefault: false, sizeMb: 190, isolated: true },
+    { id: "25w50a", label: "25w50a", kind: "snapshot", loader: "vanilla", installed: false, isDefault: false, sizeMb: 189, isolated: true },
+    { id: "1.14.3", label: "1.14.3", kind: "beta", loader: "vanilla", installed: false, isDefault: false, sizeMb: 118, isolated: true },
+    { id: "1.7.10", label: "1.7.10", kind: "old_alpha", loader: "vanilla", installed: false, isDefault: false, sizeMb: 86, isolated: true },
+    { id: "b1.7.3", label: "b1.7.3", kind: "old_alpha", loader: "vanilla", installed: false, isDefault: false, sizeMb: 41, isolated: true },
+  ],
+  accounts: [
+    { id: "acc-1", type: "offline", username: "Steve_橙", uuid: "offline:steve", selected: true, hue: 24 },
+    { id: "acc-2", type: "microsoft", username: "Alex_Crystal", uuid: "ms:8f3c21", selected: false, hue: 205 },
+  ],
+  mods: [
+    { id: "mod-1", name: "JEI · Just Enough Items", loader: "fabric", version: "15.3.0", mcVersion: "1.20.1", enabled: true, author: "mezz", downloads: 48_200_000, description: "查看物品与合成配方，悬停即可查询用途。", date: "2026-10-02" },
+    { id: "mod-2", name: "Sodium", loader: "fabric", version: "0.6.10", mcVersion: "1.20.1", enabled: true, author: "jellysquid", downloads: 31_700_000, description: "大幅优化渲染性能，提升帧率。", date: "2026-09-18" },
+    { id: "mod-3", name: "Iris Shaders", loader: "fabric", version: "1.7.2", mcVersion: "1.20.1", enabled: true, author: "coderbot", downloads: 12_400_000, description: "兼容光影包的渲染器，配合 Sodium 使用。", date: "2026-08-30" },
+    { id: "mod-4", name: "Mod Menu", loader: "fabric", version: "9.2.0", mcVersion: "1.20.1", enabled: false, author: "prospector", downloads: 9_800_000, description: "在游戏内提供模组配置菜单入口。", date: "2026-07-11" },
+    { id: "mod-5", name: "Lithium", loader: "fabric", version: "0.13.6", mcVersion: "1.20.1", enabled: false, author: "jellysquid", downloads: 8_100_000, description: "优化游戏逻辑与服务器 tick 性能。", date: "2026-06-22" },
+  ],
+  modpacks: [
+    { id: "mp-1", name: "Fabulously Optimized", mcVersion: "1.20.1", loader: "Fabric", author: "Fabulist", installs: 1_150_000, rating: 4.8, hue: 210, description: "轻量优化整合包，兼顾画质与帧率，适合低配机。", date: "2026-11-02", installed: false },
+    { id: "mp-2", name: "Sky Factory 4", mcVersion: "1.12.2", loader: "Forge", author: "FTB Team", installs: 2_340_000, rating: 4.6, hue: 160, description: "空岛生存，从一棵树与一池水开始发展科技。", date: "2026-05-19", installed: false },
+    { id: "mp-3", name: "All the Mods 10", mcVersion: "1.21.1", loader: "Forge", author: "ATM Team", installs: 980_000, rating: 4.9, hue: 280, description: "内容庞大的通用整合包，数百模组一次到位。", date: "2026-10-27", installed: false },
+    { id: "mp-4", name: "Cobblemon", mcVersion: "1.20.1", loader: "Fabric", author: "Cobblemon", installs: 1_760_000, rating: 4.7, hue: 330, description: "在方块世界里捕捉与培养精灵的冒险整合包。", date: "2026-09-08", installed: false },
+  ],
+  resourcePacks: [
+    { id: "rp-1", name: "Faithful 32x", mcVersion: "1.21.x", loader: "通用", author: "Faithful Team", installs: 5_400_000, rating: 4.8, hue: 40, description: "保留原版风格的高清 32 倍材质包。", date: "2026-11-11", installed: false },
+    { id: "rp-2", name: "Vanilla Tweaks", mcVersion: "1.21.x", loader: "通用", author: "Xisumavoid", installs: 2_100_000, rating: 4.5, hue: 200, description: "可按需挑选的原版增强组件合集。", date: "2026-08-15", installed: false },
+    { id: "rp-3", name: "Clear Glass", mcVersion: "1.20.x", loader: "通用", author: "Nova", installs: 960_000, rating: 4.4, hue: 190, description: "去除玻璃边框，获得通透的视野。", date: "2026-07-02", installed: false },
+  ],
+  shaders: [
+    { id: "sh-1", name: "BSL Shaders", mcVersion: "1.20.x", loader: "Iris/OptiFine", author: "CaptTatsu", installs: 3_800_000, rating: 4.9, hue: 215, description: "平衡光影，柔和天光与自然水面反射。", date: "2026-10-20", installed: false },
+    { id: "sh-2", name: "Complementary", mcVersion: "1.21.x", loader: "Iris/OptiFine", author: "septicus", installs: 2_900_000, rating: 4.8, hue: 150, description: "画面艳丽、可高度自定义的光影包。", date: "2026-09-25", installed: false },
+    { id: "sh-3", name: "Vibrant Shaders", mcVersion: "1.20.x", loader: "OptiFine", author: "Dokucraft", installs: 1_300_000, rating: 4.3, hue: 20, description: "高饱和度的写实光影，适合截图。", date: "2026-06-30", installed: false },
+  ],
+  dataPacks: [
+    { id: "dp-1", name: "Villager Names", mcVersion: "1.21.x", loader: "数据包", author: "Funky", installs: 720_000, rating: 4.2, hue: 120, description: "为村民生成随机名字，增加生活感。", date: "2026-08-08", installed: false },
+    { id: "dp-2", name: "Player graves", mcVersion: "1.20.x", loader: "数据包", author: "Darkhax", installs: 1_100_000, rating: 4.6, hue: 260, description: "死亡后生成墓碑，保留掉落物品。", date: "2026-05-27", installed: false },
+  ],
+  servers: [
+    { id: "sv-1", name: "Hypixel 国服镜像", address: "mc.hypixel.net", players: "42 / 200", ping: 68, motd: "起床战争 · 空岛战争 · 街机游戏" },
+    { id: "sv-2", name: "原版生存社群", address: "survival.example.cn", players: "18 / 100", ping: 124, motd: "1.21.1 纯净生存 · 定期备份" },
+  ],
+  tasks: [],
+  settings: {
+    profileMode: "portable",
+    profileDir: "",
+    memoryMb: 4096,
+    jvmArgs: "-XX:+G1GC -XX:MaxGCPauseMillis=200 -Dfile.encoding=UTF-8",
+    javaPath: "",
+    javaAuto: true,
+    downloadSource: "mirror-bmcl",
+    versionIsolation: true,
+    fullscreen: false,
+    windowWidth: 1280,
+    windowHeight: 720,
+    theme: "dark",
+    backgroundMusic: true,
+    showNews: true,
+    closeOnLaunch: false,
+  },
+});

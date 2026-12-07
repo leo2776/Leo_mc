@@ -1,0 +1,7 @@
+/native/generated/
+/native/*.obj
+/pcl-glass-launcher/release-v*/
+/pcl-glass-launcher/release-update/
+/pcl-glass-launcher/release-fast/
+/pcl-glass-launcher/index-Coz8bA_9.js
+/pcl-glass-launcher/.npm-cache/

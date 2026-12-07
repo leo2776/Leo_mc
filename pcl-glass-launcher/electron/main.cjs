@@ -1,0 +1,219 @@
+const { app, BrowserWindow, Menu, shell, ipcMain, protocol, session } = require("electron");
+protocol.registerSchemesAsPrivileged([{scheme:"leo",privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:true}}]);
+const fs = require("node:fs");
+const path = require("node:path");
+const launcher = require("./launcher.cjs");
+
+const dataRoot = path.join(
+  process.env.PORTABLE_EXECUTABLE_DIR || (app.isPackaged ? path.dirname(process.execPath) : path.join(__dirname, "..")),
+  "LeoLauncher-data"
+);
+const profile = path.join(dataRoot, "profile");
+fs.mkdirSync(profile, { recursive: true });
+app.setPath("userData", profile);
+
+// 打包后：resources/app/electron/main.cjs -> resources/app/dist
+// 开发时：electron/main.cjs -> ./dist
+const DIST = path.join(__dirname, "..", "dist");
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+};
+
+const launcherOrigin="leo://launcher";
+const storageKeys=["lml-session-v1","lml-launcher-v1","lml-wizard-v1"];
+function legacyOrigins() {
+  const directory=path.join(profile,"Local Storage","leveldb");
+  const origins=new Set();
+  if(!fs.existsSync(directory)) return origins;
+  const files=fs.readdirSync(directory).filter(name=>/^\d+\.(ldb|log)$/.test(name)).sort().reverse();
+  for(const name of files) {
+    try {
+      const bytes=fs.readFileSync(path.join(directory,name)).toString("latin1");
+      for(const origin of bytes.matchAll(/http:\/\/127\.0\.0\.1:(\d{1,5})/g)) {
+        if(Number(origin[1])<=65535 && Number(origin[1])>=1024) origins.add(origin[0]);
+      }
+    } catch {}
+  }
+  return origins;
+}
+
+async function restoreStorage(window) {
+  await window.loadURL(launcherOrigin+"/_restore");
+  const marker=await window.webContents.executeJavaScript('localStorage.getItem("lml-storage-migrated")');
+  if(marker) return;
+  const values={};
+  const origins=legacyOrigins();
+  if(origins.size) {
+    const chromium=session.defaultSession.protocol;
+    chromium.handle("http",request=>origins.has(new URL(request.url).origin)
+      ? new Response("<!doctype html>",{headers:{"Content-Type":"text/html"}})
+      : new Response(null,{status:404}));
+    try {
+      for(const origin of origins) {
+        await window.loadURL(origin+"/_restore");
+        const old=await window.webContents.executeJavaScript("Object.fromEntries("+JSON.stringify(storageKeys)+".map(k=>[k,localStorage.getItem(k)]))");
+        for(const key of storageKeys) if(!values[key] && old[key]) values[key]=old[key];
+      }
+    } finally {chromium.unhandle("http");}
+    if(Object.keys(values).length) {
+      const backup=path.join(profile,"legacy-settings-backup.json");
+      if(!fs.existsSync(backup)) fs.writeFileSync(backup,JSON.stringify(values));
+    }
+    await window.loadURL(launcherOrigin+"/_restore");
+  }
+  await window.webContents.executeJavaScript("for(const [k,v] of Object.entries("+JSON.stringify(values)+")){if(localStorage.getItem(k)===null)localStorage.setItem(k,v);} localStorage.setItem('lml-storage-migrated','1');");
+}
+
+function serveLauncher(request) {
+  const url=new URL(request.url);
+  if(url.hostname!=="launcher") return new Response(null,{status:404});
+  if(url.pathname==="/_restore") return new Response("<!doctype html>",{headers:{"Content-Type":"text/html"}});
+  const file=path.resolve(DIST,"."+decodeURIComponent(url.pathname==="/"?"/index.html":url.pathname));
+  if(!file.startsWith(DIST+path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return new Response(null,{status:404});
+  return new Response(fs.readFileSync(file),{headers:{"Content-Type":MIME[path.extname(file)]||"application/octet-stream"}});
+}let win = null;
+
+function registerIpc() {
+  ipcMain.handle("instances:discover",()=>launcher.discoverInstances());
+  const skinImage=bytes=>{
+    const image=require("electron").nativeImage.createFromBuffer(bytes);
+    const {width,height}=image.getSize();
+    if(image.isEmpty() || width!==64 || ![32,64].includes(height)) throw Error("請使用 64×64 或 64×32 的 Minecraft PNG 皮膚");
+    return image.toDataURL();
+  };
+  ipcMain.handle("skin:import",async()=>{
+    const result=await require("electron").dialog.showOpenDialog(win,{properties:["openFile"],filters:[{name:"Minecraft PNG",extensions:["png"]}]});
+    if(result.canceled) return null;
+    const file=result.filePaths[0];
+    if(fs.statSync(file).size>1024*1024) throw Error("PNG 檔案過大");
+    return {name:path.basename(file,".png"),image:skinImage(fs.readFileSync(file))};
+  });
+  ipcMain.handle("skin:lookup",async(_event,name)=>{
+    if(typeof name!=="string" || !/^[\w]{1,16}$/.test(name)) throw Error("請輸入有效的 Minecraft 玩家名稱");
+    async function fetchSkin(url) {
+      const response=await fetch(url,{signal:AbortSignal.timeout(10000)});
+      if(!response.ok) throw Error("查詢失敗（"+response.status+"）");
+      return response;
+    }
+    const player=await (await fetchSkin("https://api.mojang.com/users/profiles/minecraft/"+encodeURIComponent(name))).json();
+    const profile=await (await fetchSkin("https://sessionserver.mojang.com/session/minecraft/profile/"+player.id)).json();
+    const texture=profile.properties.find(p=>p.name==="textures");
+    const skin=texture && JSON.parse(Buffer.from(texture.value,"base64").toString("utf8")).textures?.SKIN;
+    if(!skin) throw Error("這位玩家沒有公開自訂皮膚");
+    const url=new URL(skin.url);
+    if(url.hostname!=="textures.minecraft.net") throw Error("無效的皮膚來源");
+    url.protocol="https:";
+    return {name:player.name,image:skinImage(Buffer.from(await (await fetchSkin(url)).arrayBuffer()))};
+  });
+  ipcMain.handle("instance:configure",(_e,v,s)=>launcher.configureInstance(v,s));
+  ipcMain.handle("java:choose",async()=>{const result=await require("electron").dialog.showOpenDialog(win,{title:"選擇 Java",properties:["openFile"],filters:[{name:"Java",extensions:["exe"]}]});return result.filePaths[0] || "";});
+  ipcMain.handle("fabric:install",(_e,v,id)=>launcher.installFabric(v,id));
+  ipcMain.handle("instance:files",(_e,id,shader)=>launcher.instanceFiles(id,shader));
+  ipcMain.handle("news:list",()=>launcher.news());
+  const file = path.join(profile,"mod-favorites.json");
+  const read = () => fs.existsSync(file) ? JSON.parse(fs.readFileSync(file,"utf8")) : [];
+  ipcMain.handle("mods:favorites",read);
+  ipcMain.handle("mods:bookmark",(_event,mod)=>{
+    if(!mod || typeof mod.project_id!=="string" || typeof mod.title!=="string") throw Error("無效的模組");
+    const previous=read();
+    const next=previous.some(m=>m.project_id===mod.project_id)?previous.filter(m=>m.project_id!==mod.project_id):[mod,...previous];
+    fs.writeFileSync(file+".tmp",JSON.stringify(next));
+    fs.renameSync(file+".tmp",file);
+    return next;
+  });
+  ipcMain.handle("lml:mod:download", (_e, project, version, instance, release, shader) => launcher.downloadMod(project, version, instance, release, shader));
+  ipcMain.handle("lml:java:state", () => launcher.javaState());
+  ipcMain.handle("lml:java:ensure", () => launcher.ensureJava());
+  ipcMain.handle("lml:manifest:list", (_e,force) => launcher.fetchManifest(force===true));
+  ipcMain.handle("lml:version:download", (_e, id) => launcher.downloadVersion(id));
+  ipcMain.handle("lml:version:launch", (_e, id, account) => launcher.launchVersion(id, account));
+}
+
+async function createWindow() {
+
+
+  launcher.init({
+    userData: path.join(dataRoot, "game"),
+    send: (channel, data) => win?.webContents.send(channel, data),
+  });
+  registerIpc();
+
+  win = new BrowserWindow({
+    show:false,
+    width: 1320,
+    height: 860,
+    minWidth: 1080,
+    minHeight: 680,
+    backgroundColor: "#0b1020",
+    autoHideMenuBar: true,
+    title: "Leo Minecraft Launcher",
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      preload: path.join(__dirname, "preload.cjs"),
+    },
+  });
+
+  Menu.setApplicationMenu(null);
+  await restoreStorage(win);
+  await win.loadURL(launcherOrigin+"/");
+  win.show();
+
+  win.webContents.on("did-finish-load", () => {
+    console.log("[main] window loaded:", win.getTitle());
+  });
+  win.webContents.on("did-fail-load", (_e, code, desc) => {
+    console.error("[main] failed to load:", code, desc);
+  });
+  win.webContents.on("console-message", (_e, level, message) => {
+    if (level >= 2) console.error("[renderer]", message);
+  });
+
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    return { action: "deny" };
+  });
+
+  win.on("closed", () => {
+    win = null;
+  });
+}
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    if (win) win.focus();
+  });
+
+  app.whenReady().then(()=>{protocol.handle("leo",serveLauncher);return createWindow();}).catch(error=>{require("electron").dialog.showErrorBox("LeoLauncher",error.message);app.quit();});
+
+  app.on("window-all-closed", () => {
+
+    if (process.platform !== "darwin") app.quit();
+  });
+
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+}
+
+
+
+
+
+
+
+
+
