@@ -1,9 +1,11 @@
-import { Menu } from "./menu";
+
 import {
   forwardRef,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
+  useState,
   type CSSProperties,
   type ForwardRefExoticComponent,
   type RefAttributes,
@@ -12,7 +14,7 @@ import {
 
 import { useControllable } from "./internal/controllable";
 import { cx } from "./internal/cx";
-import { useRefraction } from "./internal/refraction";
+
 
 export interface SelectItem {
   value: string;
@@ -39,10 +41,12 @@ export const Select: ForwardRefExoticComponent<SelectProps & RefAttributes<HTMLS
   HTMLSelectElement,
   SelectProps
 >(function Select({ items, value: controlled, defaultValue, onValueChange, size, className, style, ...props }, forwardedRef) {
-  const rootRef = useRef<HTMLSpanElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
   const selectRef = useRef<HTMLSelectElement>(null);
   useImperativeHandle(forwardedRef, () => selectRef.current!);
-  useRefraction(rootRef);
+
   const initial = defaultValue ?? items[0]?.value ?? "";
   const [value, setValue] = useControllable(controlled, initial, onValueChange);
 
@@ -65,8 +69,38 @@ export const Select: ForwardRefExoticComponent<SelectProps & RefAttributes<HTMLS
     return () => form.removeEventListener("reset", reset);
   }, []);
 
+  useEffect(() => {
+    const popup=popupRef.current!;
+    const syncOpen=()=>setOpen(popup.matches(":popover-open"));
+    popup.addEventListener("toggle",syncOpen);
+    return ()=>popup.removeEventListener("toggle",syncOpen);
+  }, []);
+
+  function showOptions() {
+    const popup=popupRef.current!;
+    if(popup.matches(":popover-open")) {popup.hidePopover();return;}
+    const rect=triggerRef.current!.getBoundingClientRect();
+    const below=window.innerHeight-rect.bottom-8;
+    const above=rect.top-8;
+    const opensAbove=below<160 && above>below;
+    popup.style.left=Math.max(8,Math.min(rect.left,window.innerWidth-Math.max(210,rect.width)-8))+"px";
+    popup.style.minWidth=Math.min(rect.width,window.innerWidth-16)+"px";
+    popup.style.maxHeight=Math.min(320, opensAbove?above:below)+"px";
+    popup.style.top=opensAbove?"auto":rect.bottom+5+"px";
+    popup.style.bottom=opensAbove?window.innerHeight-rect.top+5+"px":"auto";
+    popup.showPopover();
+    setOpen(true);
+  }
+
+  useLayoutEffect(() => {
+    if(!open) return;
+    const popup=popupRef.current!;
+    const selected=popup.querySelector<HTMLElement>('[aria-selected="true"]:not(:disabled)');
+    (selected || popup.querySelector<HTMLElement>("button:not(:disabled)"))?.focus();
+  },[open]);
+
   return (
-    <span ref={rootRef} className={cx("picker-wrap", className)} style={style} data-disabled={props.disabled ? "" : undefined} data-size={size}>
+    <span className={cx("picker-wrap", className)} style={style} data-size={size}>
       <select hidden tabIndex={-1} aria-hidden="true" ref={selectRef} value={value} onChange={(event) => setValue(event.target.value)} {...props}>
         {items.map((item) => (
           <option key={item.value} value={item.value} disabled={item.disabled}>
@@ -74,8 +108,30 @@ export const Select: ForwardRefExoticComponent<SelectProps & RefAttributes<HTMLS
           </option>
         ))}
       </select>
-      <Menu aria-label={props["aria-label"] || "選擇"} align="start" icon={<span>{items.find(item=>item.value===value)?.label || "選擇"}　⌄</span>} items={items.map(item=>({label:(item.value===value?"✓　":"　　")+item.label,disabled:props.disabled || item.disabled,onSelect:()=>setValue(item.value)}))}/>
+      <button ref={triggerRef} type="button" className="lg-picker-trigger" disabled={props.disabled}
+        aria-label={props["aria-label"] || "選擇"} aria-haspopup="listbox" aria-expanded={open}
+        onClick={showOptions} onKeyDown={e=>{if(e.key==="ArrowDown" && !open){e.preventDefault();showOptions();}}}>
+        <span>{items.find(item=>item.value===value)?.label || "選擇"}</span><span aria-hidden>⌄</span>
+      </button>
+      <div ref={popupRef} popover="auto" className="lg-picker-popup" role="listbox"
+        aria-label={props["aria-label"] || "選擇"}
+        onKeyDown={event=>{
+          const options=[...event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+          const current=options.indexOf(event.target as HTMLButtonElement);
+          if(event.key==="Escape") {popupRef.current?.hidePopover();triggerRef.current?.focus();return;}
+          const index=event.key==="ArrowDown"?current+1:event.key==="ArrowUp"?current-1:event.key==="Home"?0:event.key==="End"?options.length-1:null;
+          if(index!==null && options.length){event.preventDefault();options[Math.max(0,Math.min(index,options.length-1))].focus();}
+        }}>
+        {open && items.map(item=><button type="button" key={item.value} role="option" disabled={item.disabled}
+          aria-selected={item.value===value} onClick={()=>{setValue(item.value);popupRef.current?.hidePopover();triggerRef.current?.focus();}}>
+          <span aria-hidden>{item.value===value?"✓":""}</span>{item.label}
+        </button>)}
+      </div>
     </span>
   );
 });
+
+
+
+
 

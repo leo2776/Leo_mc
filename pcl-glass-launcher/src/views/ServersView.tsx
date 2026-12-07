@@ -1,3 +1,4 @@
+import { t } from "../locale";
 import { useState } from "react";
 import { Button, Dialog, Input, Modal, ModalClose } from "@glisse";
 import { actions, useLauncherStore } from "../data/store";
@@ -46,8 +47,8 @@ export function ServersView() {
 
       <Modal open={addOpen} onOpenChange={setAddOpen} size="sm" title="添加服务器"
         footer={<>
-          <ModalClose onClick={() => setAddOpen(false)}>取消</ModalClose>
-          <Button variant="filled" onClick={() => { actions.addServer(name, address); setAddOpen(false); setName(""); setAddress(""); }}>添加</Button>
+          <ModalClose onClick={() => setAddOpen(false)}>{t("取消")}</ModalClose>
+          <Button variant="filled" onClick={() => { actions.addServer(name, address); setAddOpen(false); setName(""); setAddress(""); }}>{t("添加")}</Button>
         </>}>
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <Input aria-label="服务器名称" placeholder="例如 我的生存服" value={name} onValueChange={setName} />
@@ -57,7 +58,7 @@ export function ServersView() {
 
       <Dialog open={joinOpen} onOpenChange={setJoinOpen} title="加入联机房间" description="输入好友分享的 6 位房间码。"
         actions={<>
-          <Button onClick={() => setJoinOpen(false)}>取消</Button>
+          <Button onClick={() => setJoinOpen(false)}>{t("取消")}</Button>
           <Button variant="filled" onClick={() => setJoinOpen(false)}>加入</Button>
         </>}>
         <Input aria-label="房间码" placeholder="ABC-123" value={roomCode} onValueChange={setRoomCode} />
@@ -70,8 +71,8 @@ export function ServersView() {
 
       <Dialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)} title="移除服务器？" description="仅从列表移除，不会卸载任何文件。"
         actions={<>
-          <Button onClick={() => setDeleteTarget(null)}>取消</Button>
-          <Button destructive onClick={() => { if (deleteTarget) actions.removeServer(deleteTarget); setDeleteTarget(null); }}>移除</Button>
+          <Button onClick={() => setDeleteTarget(null)}>{t("取消")}</Button>
+          <Button destructive onClick={() => { if (deleteTarget) actions.removeServer(deleteTarget); setDeleteTarget(null); }}>{t("移除")}</Button>
         </>} />
     </div>
   );

@@ -80,6 +80,9 @@ export interface Settings {
   windowWidth: number;
   windowHeight: number;
   theme: "dark" | "light" | "auto";
+  compactSidebar?: boolean;
+  autoMemory?: boolean;
+  reduceMotion?: boolean;
   backgroundMusic: boolean;
   showNews: boolean;
   closeOnLaunch: boolean;
@@ -97,3 +100,5 @@ export interface AppState {
   tasks: DownloadTask[];
   settings: Settings;
 }
+
+

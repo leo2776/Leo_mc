@@ -1,0 +1,158 @@
+import { useSyncExternalStore } from "react";
+
+export type Locale = "zh-TW" | "en" | "ja";
+const storageKey = "leo.locale";
+let locale: Locale = "zh-TW";
+try {
+  const saved = localStorage.getItem(storageKey);
+  if (saved === "en" || saved === "ja") locale = saved;
+} catch {}
+const listeners = new Set<() => void>();
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+export function useLocale() { return useSyncExternalStore(subscribe, () => locale); }
+export function setLocale(next: Locale) {
+  if (!["zh-TW", "en", "ja"].includes(next)) return;
+  locale = next;
+  try { localStorage.setItem(storageKey, next); } catch {}
+  listeners.forEach(listener => listener());
+}
+export const languages = [
+  { value: "zh-TW", label: "繁體中文" },
+  { value: "en", label: "English" },
+  { value: "ja", label: "日本語" },
+];
+const messages: Record<string, [traditional: string, english: string, japanese: string]> = {
+  "安裝 Minecraft": ["安裝 Minecraft","Install Minecraft","Minecraft をインストール"],
+  "安裝遊戲": ["安裝遊戲","Install game","ゲームをインストール"],
+  "使用自動選擇": ["使用自動選擇","Select automatically","自動選択を使う"],
+  "自動選擇 · 瀏覽…": ["自動選擇 · 瀏覽…","Automatic · Browse…","自動選択・参照…"],
+  "設定使用的記憶體": ["使用啟動頁設定","Use Play settings","プレイ画面の設定を使用"],
+  "選填，每行一個參數": ["選填，每行一個參數","Optional, one argument per line","任意、1 行に 1 つの引数"],
+  "解除 FPS 上限並關閉垂直同步": ["解除 FPS 上限並關閉垂直同步","Uncap FPS and disable VSync","FPS 制限と垂直同期を無効にする"],
+  "安裝中…": ["安裝中…","Installing…","インストール中…"],
+  "按游戏版本自动匹配 8 / 17 / 21": ["依遊戲版本選擇相容的 Java","Java is matched to the game version","ゲームに合う Java を選択"],
+  "完成设置，进入启动器": ["完成設定，進入啟動器","Finish setup","設定を完了"],
+  "当前账号": ["目前的帳號","Current account","現在のアカウント"],
+  "运行内存": ["記憶體","Allocated memory","割り当てメモリ"],
+  "联机服务器": ["多人伺服器","Multiplayer servers","マルチプレイサーバー"],
+  "云端同步": ["雲端同步","Cloud sync","クラウド同期"],
+  "添加账号": ["新增帳號","Add account","アカウントを追加"],
+  "切换": ["切換","Switch","切り替え"],
+  "玩家昵称": ["玩家暱稱","Player name","プレイヤー名"],
+  "添加": ["新增","Add","追加"],
+  "移除": ["移除","Remove","削除"],
+  "导入版本": ["匯入版本","Import version","バージョンを取り込む"],
+  "设为默认": ["設為預設","Set as default","既定に設定"],
+  "默认": ["預設","Default","既定"],
+  "游戏账号": ["遊戲帳號","Game account","ゲームアカウント"],
+  "选择版本": ["選擇版本","Select version","バージョンを選ぶ"],
+  "启动游戏": ["啟動遊戲","Launch game","ゲームを起動"],
+  "启动日志": ["啟動日誌","Launch log","起動ログ"],
+  "閱讀全文": ["閱讀全文","Read more","続きを読む"],
+  "下一頁": ["下一頁","Next","次へ"],
+  "上一頁": ["上一頁","Previous","前へ"],
+  "瀏覽全部": ["瀏覽全部","Browse all","すべて表示"],
+  "模組圖集": ["模組圖集","Gallery","ギャラリー"],
+  "選擇實例與模組版本": ["選擇實例與模組版本","Choose instance and mod version","インスタンスと MOD バージョンを選ぶ"],
+  "排序": ["排序","Sort","並べ替え"],
+  "首页": ["首頁","Home","ホーム"],
+  "启动": ["啟動","Play","プレイ"],
+  "下载": ["下載","Downloads","ダウンロード"],
+  "實例管理": ["實例管理","Instances","インスタンス"],
+  "皮膚管理": ["皮膚管理","Skins","スキン管理"],
+  "账号": ["帳號","Accounts","アカウント"],
+  "联机": ["多人連線","Multiplayer","マルチプレイ"],
+  "同步備份": ["同步備份","Backup","バックアップ"],
+  "设置": ["設定","Settings","設定"],
+  "语系": ["語言","Language","言語"],
+  "所有任务已完成": ["沒有進行中的工作","No active tasks","実行中のタスクはありません"],
+  "启动器工具栏": ["啟動器工具列","Launcher toolbar","ランチャーのツールバー"],
+  "外观与界面": ["外觀與介面","Appearance","外観"],
+  "主题外观": ["外觀模式","Appearance mode","外観モード"],
+  "主题": ["主題","Theme","テーマ"],
+  "深色": ["深色","Dark","ダーク"],
+  "浅色": ["淺色","Light","ライト"],
+  "跟随系统": ["跟隨系統","System","システム設定"],
+  "精簡側欄": ["精簡側欄","Compact sidebar","コンパクトなサイドバー"],
+  "減少動態效果": ["減少動態效果","Reduce motion","視差効果を減らす"],
+  "搜尋名稱、作者…": ["搜尋名稱、作者…","Search by name or author…","名前・作者で検索…"],
+  "搜索名称、作者…": ["搜尋名稱、作者…","Search by name or author…","名前・作者で検索…"],
+  "搜索": ["搜尋","Search","検索"],
+  "下载分类": ["下載分類","Download category","ダウンロードの種類"],
+  "下载来源": ["下載來源","Download source","ダウンロード元"],
+  "Java 与内存": ["Java 與記憶體","Java and memory","Java とメモリ"],
+  "自动检测 Java": ["自動偵測 Java","Detect Java automatically","Java を自動検出"],
+  "Java 路径": ["Java 路徑","Java path","Java のパス"],
+  "内存分配": ["記憶體配置","Memory allocation","メモリ割り当て"],
+  "JVM 启动参数": ["JVM 啟動參數","JVM arguments","JVM 引数"],
+  "下载与版本": ["下載與版本","Downloads and versions","ダウンロードとバージョン"],
+  "下载源": ["下載來源","Download source","ダウンロード元"],
+  "版本隔离": ["版本隔離","Isolate versions","バージョンを分離"],
+  "显示启动器新闻": ["顯示啟動器新聞","Show news on Home","ホームにニュースを表示"],
+  "游戏窗口": ["遊戲視窗","Game window","ゲームウィンドウ"],
+  "全屏启动": ["全螢幕啟動","Launch fullscreen","全画面で起動"],
+  "窗口宽度": ["視窗寬度","Window width","ウィンドウの幅"],
+  "窗口高度": ["視窗高度","Window height","ウィンドウの高さ"],
+  "启动后关闭启动器": ["啟動遊戲後關閉啟動器","Close launcher after start","起動後にランチャーを閉じる"],
+  "背景音乐": ["背景音樂","Background music","背景音楽"],
+  "清空本地配置": ["重設本機設定","Reset local settings","ローカル設定をリセット"],
+  "重置": ["重設","Reset","リセット"],
+  "取消": ["取消","Cancel","キャンセル"],
+  "關閉": ["關閉","Close","閉じる"],
+  "保存": ["儲存","Save","保存"],
+  "重新整理": ["重新整理","Refresh","更新"],
+  "重新整理版本": ["重新整理版本","Refresh versions","バージョン一覧を更新"],
+  "包含快照與歷史版本": ["包含快照與歷史版本","Include snapshots and older versions","スナップショットと旧バージョンを表示"],
+  "顯示更多版本": ["顯示更多版本","Show more versions","さらに表示"],
+  "模組框架": ["模組載入器","Mod loader","MOD ローダー"],
+  "原版": ["原版","Vanilla","バニラ"],
+  "原版游戏": ["原版遊戲","Vanilla game","バニラ"],
+  "整合包": ["整合包","Modpacks","MOD パック"],
+  "资源包": ["資源包","Resource packs","リソースパック"],
+  "光影包": ["光影包","Shaders","シェーダー"],
+  "数据包": ["資料包","Data packs","データパック"],
+  "資源包": ["資源包","Resource packs","リソースパック"],
+  "探索模組": ["探索模組","Browse mods","MOD を探す"],
+  "探索光影": ["探索光影","Browse shaders","シェーダーを探す"],
+  "下載並安裝": ["下載並安裝","Download and install","ダウンロードしてインストール"],
+  "實例記憶體（MB）": ["實例記憶體（MB）","Instance memory (MB)","インスタンスのメモリ (MB)"],
+  "額外 JVM 參數": ["額外 JVM 參數","Extra JVM arguments","追加の JVM 引数"],
+  "安裝至實例": ["安裝至實例","Install into instance","インストール先"],
+  "相容版本": ["相容版本","Compatible version","互換バージョン"],
+  "確認下載": ["確認下載","Confirm download","ダウンロードを確認"],
+  "模組與框架": ["模組與載入器","Mods and loaders","MOD とローダー"],
+  "搜尋玩家的公開皮膚，或從電腦匯入 PNG。": ["搜尋玩家的公開皮膚，或從電腦匯入 PNG。","Look up a public player skin or import a PNG.","プレイヤーの公開スキンを検索するか、PNG を取り込みます。"],
+  "Minecraft 玩家名稱": ["Minecraft 玩家名稱","Minecraft username","Minecraft ユーザー名"],
+  "輸入 Minecraft 玩家名稱": ["輸入 Minecraft 玩家名稱","Enter a Minecraft username","Minecraft ユーザー名を入力"],
+  "查詢皮膚": ["查詢皮膚","Find skin","スキンを検索"],
+  "匯入 PNG": ["匯入 PNG","Import PNG","PNG を取り込む"],
+  "皮膚收藏": ["皮膚收藏","Skin collection","スキンコレクション"],
+  "收藏裡還沒有皮膚。": ["收藏裡還沒有皮膚。","No saved skins yet.","保存されたスキンはありません。"],
+  "套用到帳號": ["套用到帳號","Apply to account","アカウントに適用"],
+  "目標帳號": ["目標帳號","Target account","対象アカウント"],
+  "套用頭像": ["套用頭像","Apply avatar","アバターに設定"],
+  "已套用到啟動器帳號頭像": ["已套用到啟動器帳號頭像","Launcher avatar updated","ランチャーのアバターを更新しました"],
+  "讀取中…": ["讀取中…","Loading…","読み込み中…"],
+  "账号登录": ["帳號登入","Sign in","ログイン"],
+  "离线游玩": ["離線遊玩","Play offline","オフラインで遊ぶ"],
+  "以离线身份进入": ["使用離線帳號進入","Continue offline","オフラインで続ける"],
+  "用户名": ["使用者名稱","Username","ユーザー名"],
+  "密码": ["密碼","Password","パスワード"],
+  "输入你的游戏昵称": ["輸入遊戲暱稱","Enter an in-game name","ゲーム内の名前を入力"],
+  "登录": ["登入","Sign in","ログイン"],
+  "注册并进入": ["註冊並進入","Register and continue","登録して続ける"],
+  "快速操作": ["快速操作","Quick actions","クイック操作"],
+  "Minecraft 新聞": ["Minecraft 新聞","Minecraft News","Minecraft ニュース"],
+  "下載遊戲": ["下載遊戲","Download the game","ゲームをダウンロード"],
+  "授權": ["授權","License","ライセンス"],
+  "支援的遊戲版本": ["支援的遊戲版本","Supported game versions","対応ゲームバージョン"],
+  "離線模式": ["離線模式","Offline mode","オフラインモード"],
+};
+export function t(text: string) {
+  return messages[text]?.[locale === "en" ? 1 : locale === "ja" ? 2 : 0] ?? text;
+}
+
+

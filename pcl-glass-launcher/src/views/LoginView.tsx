@@ -1,11 +1,13 @@
+import { languages, setLocale, t, useLocale, type Locale } from "../locale";
 import { useState } from "react";
-import { Button, Glass, Input } from "@glisse";
+import { Button, Glass, Input, Select } from "@glisse";
 import { GamepadIcon, UserIcon, LockIcon, WifiIcon, OfflineIcon } from "../icons";
 import { authActions, DEFAULT_BACKEND } from "../auth";
 
 type Mode = "online" | "offline";
 
 export function LoginView() {
+  const locale=useLocale();
   const [mode, setMode] = useState<Mode>("online");
   const [isRegister, setIsRegister] = useState(false);
   const [username, setUsername] = useState("");
@@ -38,7 +40,10 @@ export function LoginView() {
   }
 
   return (
-    <div style={{ position: "fixed", inset: 0, overflow: "hidden", background: "linear-gradient(160deg,#0b1020 0%,#131a2e 45%,#1d1430 100%)" }}>
+    <div className="launcher-shell">
+      <div style={{position:"absolute",top:20,right:24,zIndex:2}}>
+        <Select aria-label={t("语系")} items={languages} value={locale} onValueChange={value=>setLocale(value as Locale)}/>
+      </div>
       <div data-glisse-backdrop="" style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
         <div style={{ position: "absolute", width: 520, height: 520, borderRadius: "50%", background: "radial-gradient(circle, rgb(64 120 255 / 0.45), transparent 65%)", top: -160, left: -120 }} />
         <div style={{ position: "absolute", width: 460, height: 460, borderRadius: "50%", background: "radial-gradient(circle, rgb(255 90 160 / 0.35), transparent 65%)", bottom: -140, right: -100 }} />
@@ -65,7 +70,7 @@ export function LoginView() {
               icon={<WifiIcon width={16} height={16} />}
               onClick={() => { setMode("online"); setError(null); }}
             >
-              账号登录
+              {t("账号登录")}
             </Button>
             <Button
               variant={mode === "offline" ? "filled" : "glass"}
@@ -74,7 +79,7 @@ export function LoginView() {
               icon={<OfflineIcon width={16} height={16} />}
               onClick={() => { setMode("offline"); setError(null); }}
             >
-              离线游玩
+              {t("离线游玩")}
             </Button>
           </div>
 
@@ -82,7 +87,7 @@ export function LoginView() {
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               <Input
                 size="lg"
-                placeholder="用户名"
+                placeholder={t("用户名")}
                 icon={<UserIcon width={16} height={16} />}
                 value={username}
                 onValueChange={setUsername}
@@ -91,7 +96,7 @@ export function LoginView() {
               <Input
                 size="lg"
                 type="password"
-                placeholder="密码"
+                placeholder={t("密码")}
                 icon={<LockIcon width={16} height={16} />}
                 value={password}
                 onValueChange={setPassword}
@@ -129,13 +134,13 @@ export function LoginView() {
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               <Input
                 size="lg"
-                placeholder="输入你的游戏昵称"
+                placeholder={t("输入你的游戏昵称")}
                 icon={<UserIcon width={16} height={16} />}
                 value={nickname}
                 onValueChange={setNickname}
               />
               <Button variant="filled" size="lg" onClick={submitOffline} style={{ justifyContent: "center" }}>
-                以离线身份进入
+                {t("以离线身份进入")}
               </Button>
               <div style={{ fontSize: 12, opacity: 0.5, lineHeight: 1.6 }}>
                 离线模式下，面板与设置仅保存在本机；登录账号后可将配置云端同步，换设备也能还原。
@@ -147,3 +152,4 @@ export function LoginView() {
     </div>
   );
 }
+

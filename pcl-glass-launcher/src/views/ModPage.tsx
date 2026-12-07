@@ -1,3 +1,4 @@
+import { t } from "../locale";
 import { useEffect, useState } from "react";
 import Markdown from "react-markdown";
 import { Button } from "@glisse";
@@ -23,9 +24,9 @@ export function ModPage({mod,back,action}:{mod:ModHit;back:()=>void;action:React
     <p>{mod.description}</p><p><a target="_blank" rel="noreferrer" href={"https://translate.google.com/translate?sl=auto&tl=zh-TW&u="+encodeURIComponent("https://modrinth.com/mod/"+mod.project_id)}>繁體中文翻譯 ↗</a></p>{action}
     {message ? <p role="alert">{message} <Button onClick={()=>retry(attempt+1)}>重新載入</Button></p> : !details ? <p role="status">正在載入介紹…</p> :
     <><p className="mod-meta">{details.categories.join(" · ")}　／　{details.license.name}</p>
-    <details><summary>支援的遊戲版本</summary><p>{details.game_versions.join(" · ")}</p></details>
+    <details><summary>{t("支援的遊戲版本")}</summary><p>{details.game_versions.join(" · ")}</p></details>
     <div className="mod-prose"><Markdown skipHtml components={{a:({href,children})=>href?.startsWith("https://")?<a href={href} target="_blank" rel="noreferrer">{children}</a>:<span>{children}</span>}}>{details.body || mod.description}</Markdown></div>
-    {details.gallery.length>0 && <section><h2>模組圖集</h2>{details.gallery.map(image=><figure key={image.url}><img loading="lazy" src={image.url} alt={image.title||mod.title}/>{image.title && <figcaption>{image.title}</figcaption>}</figure>)}</section>}</>}
+    {details.gallery.length>0 && <section><h2>{t("模組圖集")}</h2>{details.gallery.map(image=><figure key={image.url}><img loading="lazy" src={image.url} alt={image.title||mod.title}/>{image.title && <figcaption>{image.title}</figcaption>}</figure>)}</section>}</>}
   </article>;
 }
 

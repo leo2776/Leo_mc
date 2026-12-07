@@ -1,3 +1,4 @@
+import { t } from "../locale";
 import { useState } from "react";
 import { Button, Input, Select } from "@glisse";
 import { useLauncherStore } from "../data/store";
@@ -36,18 +37,18 @@ export function SkinsView() {
     } catch(e){setStatus(String(e));}
   }
   return <section className="skin-page">
-    <header><h1>皮膚管理</h1><p>搜尋玩家的公開皮膚，或從電腦匯入 PNG。</p></header>
+    <header><h1>{t("皮膚管理")}</h1><p>{t("搜尋玩家的公開皮膚，或從電腦匯入 PNG。")}</p></header>
     <form className="mod-tools" onSubmit={e=>{e.preventDefault();void load("player");}}>
-      <Input aria-label="Minecraft 玩家名稱" placeholder="輸入 Minecraft 玩家名稱" value={name} onValueChange={setName}/>
-      <Button type="submit" variant="filled" disabled={!name.trim() || busy}>查詢皮膚</Button>
-      <Button disabled={busy} onClick={()=>load("file")}>匯入 PNG</Button>
+      <Input aria-label={t("Minecraft 玩家名稱")} placeholder={t("輸入 Minecraft 玩家名稱")} value={name} onValueChange={setName}/>
+      <Button type="submit" variant="filled" disabled={!name.trim() || busy}>{t("查詢皮膚")}</Button>
+      <Button disabled={busy} onClick={()=>load("file")}>{t("匯入 PNG")}</Button>
     </form>
     <div className="skin-layout">
-      <section><h2>皮膚收藏</h2><div className="skin-gallery">{gallery.map(s=>
+      <section><h2>{t("皮膚收藏")}</h2><div className="skin-gallery">{gallery.map(s=>
         <button key={s.image} onClick={()=>{setSelected(s);setStatus("");}} aria-pressed={selected?.image===s.image}><span className="skin-face" style={{backgroundImage:"url("+s.image+")"}}/><span>{s.name}</span></button>
-      )}</div>{!gallery.length && <p>收藏裡還沒有皮膚。</p>}</section>
-      <section><h2>套用到帳號</h2>{selected && <><span className="skin-face skin-large" style={{backgroundImage:"url("+selected.image+")"}}/><p>{selected.name}</p></>}
-      <div className="mod-tools"><Select aria-label="目標帳號" value={account} onValueChange={setAccount} items={accounts.map(a=>({value:a.id,label:a.username}))}/><Button variant="filled" disabled={!selected || !account} onClick={apply}>套用頭像</Button></div></section>
+      )}</div>{!gallery.length && <p>{t("收藏裡還沒有皮膚。")}</p>}</section>
+      <section><h2>{t("套用到帳號")}</h2>{selected && <><span className="skin-face skin-large" style={{backgroundImage:"url("+selected.image+")"}}/><p>{selected.name}</p></>}
+      <div className="mod-tools"><Select aria-label={t("目標帳號")} value={account} onValueChange={setAccount} items={accounts.map(a=>({value:a.id,label:a.username}))}/><Button variant="filled" disabled={!selected || !account} onClick={apply}>{t("套用頭像")}</Button></div></section>
     </div>
     <p role="status">{busy?"讀取中…":status}</p>
   </section>;

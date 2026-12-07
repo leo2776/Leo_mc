@@ -1,3 +1,4 @@
+import { t } from "../locale";
 import {useState,useEffect} from "react";
 import { Glass, Button } from "@glisse";
 import { useLauncherStore } from "../data/store";
@@ -13,7 +14,7 @@ export function HomeView({ onNavigate }: { onNavigate: (v: ViewKey) => void }) {
   const [news,setNews]=useState<{title:string;date:string;text:string;readMoreLink?:string}[]>([]);
   const [newsError,setNewsError]=useState("");
   const refreshNews=()=>{setNewsError("");window.lml?.news().then(setNews).catch(e=>setNewsError(String(e)));};
-  useEffect(refreshNews,[]);
+  useEffect(()=>{if(state.settings.showNews)refreshNews();},[state.settings.showNews]);
   const stats = [
     { label: "已装版本", value: state.versions.filter((v) => v.installed).length, icon: <CubeIcon width={18} height={18} /> },
     { label: "启用模组", value: state.mods.filter((m) => m.enabled).length, icon: <PackageIcon width={18} height={18} /> },
@@ -41,7 +42,7 @@ export function HomeView({ onNavigate }: { onNavigate: (v: ViewKey) => void }) {
 
       <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr", gap: 12 }}>
         <Card>
-          <SectionTitle title="当前账号" sub="在账号页可切换或添加离线 / 正版账号" />
+          <SectionTitle title={t("当前账号")} sub="在账号页可切换或添加离线 / 正版账号" />
           {currentAccount ? (
             <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
               <Avatar name={currentAccount.username} hue={currentAccount.hue} size={48} />
@@ -56,7 +57,7 @@ export function HomeView({ onNavigate }: { onNavigate: (v: ViewKey) => void }) {
         </Card>
 
         <Card>
-          <SectionTitle title="运行内存" sub="在设置中调整 JVM 参数" />
+          <SectionTitle title={t("运行内存")} sub="在设置中调整 JVM 参数" />
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <MemoryIcon width={20} height={20} style={{ opacity: 0.6 }} />
             <div style={{ fontSize: 22, fontWeight: 800 }}>{state.settings.memoryMb} MB</div>
@@ -65,17 +66,18 @@ export function HomeView({ onNavigate }: { onNavigate: (v: ViewKey) => void }) {
       </div>
 
       <Card>
-        <SectionTitle title="快速操作" />
+        <SectionTitle title={t("快速操作")} />
         <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-          <Button variant="filled" icon={<DownloadIcon width={16} height={16} />} onClick={() => onNavigate("download")}>下載遊戲</Button>
-          <Button icon={<CubeIcon width={16} height={16} />} onClick={() => onNavigate("versions")}>實例管理</Button>
-          <Button icon={<ServerIcon width={16} height={16} />} onClick={() => onNavigate("servers")}>联机服务器</Button>
-          <Button icon={<SyncIcon width={16} height={16} />} onClick={() => onNavigate("sync")}>云端同步</Button>
+          <Button variant="filled" icon={<DownloadIcon width={16} height={16} />} onClick={() => onNavigate("download")}>{t("下載遊戲")}</Button>
+          <Button icon={<CubeIcon width={16} height={16} />} onClick={() => onNavigate("versions")}>{t("實例管理")}</Button>
+          <Button icon={<ServerIcon width={16} height={16} />} onClick={() => onNavigate("servers")}>{t("联机服务器")}</Button>
+          <Button icon={<SyncIcon width={16} height={16} />} onClick={() => onNavigate("sync")}>{t("云端同步")}</Button>
         </div>
       </Card>
 
-      <Card><SectionTitle title="Minecraft 新聞" action={<Button onClick={refreshNews}>重新整理</Button>}/>{news.map(n=><article key={n.title} className="news-row"><small>{n.date}</small><h3>{n.title}</h3><p>{n.text}</p>{n.readMoreLink?.startsWith("https://") && <a href={n.readMoreLink} target="_blank" rel="noreferrer">閱讀全文</a>}</article>)}{!news.length && <p>{newsError || "載入官方新聞…"}</p>}</Card>
+      {state.settings.showNews && <Card><SectionTitle title={t("Minecraft 新聞")} action={<Button onClick={refreshNews}>{t("重新整理")}</Button>}/>{news.map(n=><article key={n.title} className="news-row"><small>{n.date}</small><h3>{n.title}</h3><p>{n.text}</p>{n.readMoreLink?.startsWith("https://") && <a href={n.readMoreLink} target="_blank" rel="noreferrer">{t("閱讀全文")}</a>}</article>)}{!news.length && <p>{newsError || "載入官方新聞…"}</p>}</Card>}
     </div>
   );
 }
+
 

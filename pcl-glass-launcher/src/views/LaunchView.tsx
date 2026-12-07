@@ -1,3 +1,4 @@
+import { t } from "../locale";
 import { useEffect, useRef, useState } from "react";
 import { Button, Dialog, Glass, Progress, Select, Slider, Spinner } from "@glisse";
 import { actions, useLauncherStore } from "../data/store";
@@ -26,12 +27,12 @@ export function LaunchView({ onNavigate }: { onNavigate: (v: ViewKey) => void })
 
   useEffect(() => {
     getJavaState().then(setJava);
-    const offLog = onLaunchLog((d) => setLog((l) => [...l, d.line]));
+    const offLog = onLaunchLog((d) => setLog((l) => [...l.slice(-299), d.line]));
     const offExit = onLaunchExit((d) => {
       setLaunching(false);
       setLog((l) => [...l, `进程退出，代码 ${d.code ?? "未知"}`]);
     });
-    const offDl = onDownloadProgress((d) => setLog((l) => [...l, `[下载] ${d.stage} ${Math.round(d.progress * 100)}%`]));
+    const offDl = onDownloadProgress((d) => setLog((l) => [...l.slice(-299), `[下载] ${d.stage} ${Math.round(d.progress * 100)}%`]));
     const offJava = onJavaProgress((d) => {
       setJava((j) => ({ ...(j ?? { available: false, source: "none", path: null, downloading: true, progress: 0 }), downloading: true, progress: d.progress }));
     });
@@ -63,7 +64,7 @@ export function LaunchView({ onNavigate }: { onNavigate: (v: ViewKey) => void })
         username: account.username,
         uuid: account.type === "microsoft" ? account.uuid : undefined,
         type: account.type,
-        memoryMb: state.settings.memoryMb,
+        memoryMb: state.settings.autoMemory?undefined:state.settings.memoryMb,
       });
     } catch (e) {
       setLog((l) => [...l, `✕ ${e instanceof Error ? e.message : "启动失败"}`]);
@@ -107,17 +108,18 @@ export function LaunchView({ onNavigate }: { onNavigate: (v: ViewKey) => void })
 
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, opacity: 0.65 }}>
-            <span>内存分配</span>
+            <span>{t("内存分配")}</span>
             <span style={{ fontWeight: 700, opacity: 1 }}>{state.settings.memoryMb} MB</span>
           </div>
-          <Slider
-            aria-label="内存分配"
+          <label><input type="checkbox" checked={!!state.settings.autoMemory} onChange={e=>actions.updateSettings({autoMemory:e.target.checked})}/> 依可用記憶體自動分配</label>
+          {!state.settings.autoMemory && <Slider
+            aria-label={t("内存分配")}
             min={512}
             max={16384}
             step={512}
             value={state.settings.memoryMb}
             onValueChange={(mb) => actions.updateSettings({ memoryMb: mb })}
-          />
+          />}
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, opacity: 0.7 }}>
@@ -189,4 +191,6 @@ export function LaunchView({ onNavigate }: { onNavigate: (v: ViewKey) => void })
     </div>
   );
 }
+
+
 

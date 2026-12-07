@@ -1,3 +1,4 @@
+import { t } from "../locale";
 import { useState } from "react";
 import { Button, Dialog, Switch } from "@glisse";
 import { actions, useLauncherStore } from "../data/store";
@@ -45,8 +46,8 @@ export function ModsView({ onNavigate }: { onNavigate: () => void }) {
         title="移除该模组？"
         description="将从当前版本的 mods 目录中删除，禁用仅为临时关闭，不会移除文件。"
         actions={<>
-          <Button onClick={() => setDeleteTarget(null)}>取消</Button>
-          <Button destructive onClick={() => { if (deleteTarget) actions.removeMod(deleteTarget); setDeleteTarget(null); }}>移除</Button>
+          <Button onClick={() => setDeleteTarget(null)}>{t("取消")}</Button>
+          <Button destructive onClick={() => { if (deleteTarget) actions.removeMod(deleteTarget); setDeleteTarget(null); }}>{t("移除")}</Button>
         </>}
       />
     </div>

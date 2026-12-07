@@ -1,3 +1,4 @@
+import { t } from "../locale";
 import { useEffect, useState } from "react";
 import { Button } from "@glisse";
 import { useLauncherStore } from "../data/store";
@@ -54,7 +55,7 @@ export function SyncView() {
       <div className="sync-header">
         <div className="sync-emblem"><SyncIcon width={30} height={30} /></div>
         <div>
-          <h1>同步備份</h1>
+          <h1>{t("同步備份")}</h1>
           <p>查看伺服器連線、帳號與本機資料。</p>
         </div>
         <span className="sync-status" data-connected={isOnline && reachable === true} role="status">

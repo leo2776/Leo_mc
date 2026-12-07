@@ -1,3 +1,4 @@
+import { t } from "../locale";
 import { accountSkin } from "./SkinsView";
 import { useState } from "react";
 import { Button, Dialog, Modal, ModalClose, Select, Input, SegmentedControl } from "@glisse";
@@ -16,7 +17,7 @@ export function AccountsView() {
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <Card>
         <SectionTitle title={`账号 · ${state.accounts.length}`} sub="管理本機離線帳號"
-          action={<Button icon={<PlusIcon />} onClick={() => setOpen(true)}>添加账号</Button>} />
+          action={<Button icon={<PlusIcon />} onClick={() => setOpen(true)}>{t("添加账号")}</Button>} />
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {state.accounts.map((a) => (
             <div key={a.id} style={{ display: "flex", alignItems: "center", gap: 14, borderRadius: 16, background: "rgb(255 255 255 / 0.06)", padding: "12px 14px" }}>
@@ -28,7 +29,7 @@ export function AccountsView() {
               {a.selected ? (
                 <Button size="sm" icon={<UserIcon />}>当前使用</Button>
               ) : (
-                <Button size="sm" onClick={() => actions.selectAccount(a.id)}>切换</Button>
+                <Button size="sm" onClick={() => actions.selectAccount(a.id)}>{t("切换")}</Button>
               )}
               <Button size="sm" destructive icon={<TrashIcon />} aria-label="删除账号" onClick={() => setDeleteTarget(a.id)} />
             </div>
@@ -36,10 +37,10 @@ export function AccountsView() {
         </div>
       </Card>
 
-      <Modal open={open} onOpenChange={setOpen} size="sm" title="添加账号"
+      <Modal open={open} onOpenChange={setOpen} size="sm" title={t("添加账号")}
         footer={<>
-          <ModalClose onClick={() => setOpen(false)}>取消</ModalClose>
-          <Button variant="filled" disabled={type!=="offline"} onClick={() => { actions.addAccount("offline", username); setOpen(false); setUsername(""); }}>添加</Button>
+          <ModalClose onClick={() => setOpen(false)}>{t("取消")}</ModalClose>
+          <Button variant="filled" disabled={type!=="offline"} onClick={() => { actions.addAccount("offline", username); setOpen(false); setUsername(""); }}>{t("添加")}</Button>
         </>}>
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <SegmentedControl
@@ -49,7 +50,7 @@ export function AccountsView() {
             onValueChange={(v) => setType(v as "microsoft" | "offline")}
           />
           {type === "offline" ? (
-            <Input aria-label="玩家昵称" placeholder="输入离线昵称" value={username} onValueChange={setUsername} />
+            <Input aria-label={t("玩家昵称")} placeholder="输入离线昵称" value={username} onValueChange={setUsername} />
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               <p style={{ fontSize: 13, opacity: 0.65, margin: 0 }}>此版尚未支援 Microsoft 遊戲帳號授權。</p>
@@ -65,8 +66,8 @@ export function AccountsView() {
         title="移除该账号？"
         description="仅从启动器中移除登录信息，不会删除游戏内档案。"
         actions={<>
-          <Button onClick={() => setDeleteTarget(null)}>取消</Button>
-          <Button destructive onClick={() => { if (deleteTarget) actions.removeAccount(deleteTarget); setDeleteTarget(null); }}>移除</Button>
+          <Button onClick={() => setDeleteTarget(null)}>{t("取消")}</Button>
+          <Button destructive onClick={() => { if (deleteTarget) actions.removeAccount(deleteTarget); setDeleteTarget(null); }}>{t("移除")}</Button>
         </>}
       />
     </div>

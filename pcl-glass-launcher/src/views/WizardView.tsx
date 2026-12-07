@@ -1,3 +1,4 @@
+import { t } from "../locale";
 import { useState } from "react";
 import { Button, Glass, Input } from "@glisse";
 import { actions, useLauncherStore } from "../data/store";
@@ -56,7 +57,7 @@ export function WizardView({ onDone }: { onDone: () => void }) {
           )}
 
           <Button variant="filled" size="lg" onClick={finish} style={{ justifyContent: "center" }}>
-            完成设置，进入启动器
+            {t("完成设置，进入启动器")}
           </Button>
         </Glass>
       </div>

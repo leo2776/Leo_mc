@@ -154,3 +154,29 @@ body {
 .mod-browser details{margin-block:16px}
 .setup-form{display:grid;gap:14px;max-height:85vh;overflow:auto}.setup-form label{display:grid;gap:6px}.setup-form input,.setup-form textarea{padding:9px;background:#1e2126;color:inherit;border:1px solid #525761;border-radius:8px}.setup-form textarea{min-height:50px}.setup-form .lg-menu{max-width:100%}
 .skin-page{padding:26px;max-width:940px}.skin-page h1{font-size:32px;margin:0}.skin-page header p{color:#b8c2ce}.skin-layout{display:grid;grid-template-columns:1fr minmax(210px,.65fr);gap:16px;margin-top:20px}.skin-layout section{padding:20px;border-radius:16px;background:#222831;border:1px solid #ffffff1f}.skin-layout h2{margin:0 0 15px;font-size:19px}.skin-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(85px,1fr));gap:8px}.skin-gallery button{display:grid;justify-items:center;gap:8px;padding:10px;color:#eef3f9;background:#2b3440;border:1px solid transparent;border-radius:12px;cursor:pointer;overflow-wrap:anywhere}.skin-gallery button[aria-pressed=true]{border-color:#8abce6}.skin-face{display:inline-block;width:44px;height:44px;image-rendering:pixelated;background-size:800% auto;background-position:14.2857% 14.2857%;background-position:calc(-1 * 44px) calc(-1 * 44px);flex:none;border-radius:8px}.skin-large{width:80px;height:80px;background-position:-80px -80px}
+.compact-sidebar .launcher-brand,.compact-sidebar .launcher-activity{display:none}
+.compact-sidebar .launcher-nav .lg-button-icon{margin:0}
+:root[data-motion="reduced"] *, :root[data-motion="reduced"] *::before, :root[data-motion="reduced"] *::after {scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}
+:root[data-theme="light"] {color-scheme:light}
+:root[data-theme="light"] .launcher-shell{background:#e8edf3}
+:root[data-theme="light"] .launcher-sidebar{border-color:#c3d0db;background:#f5f7f9}
+:root[data-theme="light"] .launcher-nav[aria-current="page"]{background:#d4e7ed;outline-color:#b5d2db}
+:root[data-theme="light"] :is(.mod-browser,.mod-page,.install-shade section,.skin-layout section){background:#f7f9fc;color:#182a39;border-color:#c3cfda}
+:root[data-theme="light"] :is(.mod-tile,.skin-gallery button,.setup-form input,.setup-form textarea,.mod-tools select){background:#eef3f7;color:#182a39;border-color:#b9c9d6}
+:root[data-theme="light"] .mod-tile:is(:hover,:focus-visible){background:#ddebf3;border-color:#7da8c2}
+:root[data-theme="light"] :is(.skin-page header p,.mod-tile p,.mod-meta){color:#465f74}
+:root[data-theme="light"] :is(.mod-page a,.mod-tile footer){color:#205275}
+:root[data-theme="light"] :is(.mod-prose,.news-row){border-color:#ccd8e2}
+:root[data-theme="light"] .sync-header{background:linear-gradient(120deg,#e4edf3,#dceeed);color:#1a373a;border-color:#b4d2cf}
+:root[data-theme="light"] .sync-header p{color:#3b5b63}
+:root[data-theme="light"] .sync-emblem{background:#cce7dc;color:#25584c}
+.lg-picker-trigger{display:inline-flex;align-items:center;justify-content:space-between;gap:14px;border-radius:10px;padding:7px 11px;border:1px solid var(--lg-edge);background:var(--lg-glass);color:var(--lg-foreground);font:inherit;cursor:pointer}
+.lg-picker-trigger:disabled{opacity:.5;cursor:default}
+.lg-picker-popup{position:fixed;margin:0;inset:auto;max-width:min(360px,calc(100vw - 16px));overflow:auto;overscroll-behavior:contain;padding:4px;border:1px solid var(--lg-edge);border-radius:12px;background:#292e37;color:#f6f7fa;box-shadow:0 10px 24px #0004}
+[data-theme=light] .lg-picker-popup{background:#f8fafd;color:#192a3a}
+.lg-picker-popup:popover-open{animation:lg-picker-in .1s ease-out}
+.lg-picker-popup button{display:flex;align-items:center;gap:8px;width:100%;padding:7px 9px;border:0;border-radius:7px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.lg-picker-popup button span{width:15px;flex:none}
+.lg-picker-popup button:is(:hover,:focus-visible,[aria-selected=true]){background:var(--lg-selection)}
+.lg-picker-popup button:disabled{opacity:.45;cursor:default}
+@keyframes lg-picker-in{from{opacity:0;transform:translateY(-2px)}to{opacity:1;transform:translateY(0)}}

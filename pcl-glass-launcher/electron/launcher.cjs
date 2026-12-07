@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const os = require("node:os");
 const crypto = require("node:crypto");
 const { execFile, spawn } = require("node:child_process");
 const https = require("node:https");
@@ -70,10 +71,20 @@ async function downloadFile(url, dest, onProgress, expected) {
     }
   }
 }
+const verifiedFiles=new Map();
 async function downloadOnce(url, dest, onProgress, expected) {
-  if (expected && fs.existsSync(dest) && fs.statSync(dest).size === expected.size) {
-    const digest = crypto.createHash("sha1").update(fs.readFileSync(dest)).digest("hex");
-    if (digest === expected.sha1) return dest;
+  if (expected) {
+    const info=fs.statSync(dest,{throwIfNoEntry:false});
+    if(info?.size===expected.size) {
+      const stamp=[info.size,info.mtimeMs,info.ctimeMs,expected.sha1].join(":");
+      if(verifiedFiles.get(dest)===stamp) return dest;
+      const digest=crypto.createHash("sha1").update(fs.readFileSync(dest)).digest("hex");
+      if(digest===expected.sha1) {
+        if(verifiedFiles.size>=25000) verifiedFiles.clear();
+        verifiedFiles.set(dest,stamp);
+        return dest;
+      }
+    }
   }
   const partial = `${dest}.${crypto.randomUUID()}.part`;
   try {
@@ -235,10 +246,18 @@ async function readManifest() {
 }
 
 async function fetchVersion(id) {
+  const cache=path.join(dirs.versions(id),"official-version.json");
+  try {const cached=JSON.parse(fs.readFileSync(cache,"utf8"));if(cached.id===id && cached.downloads?.client?.sha1) return cached;} catch {}
   const manifest = await fetchManifest();
   const entry = manifest.find((v) => v.id === id);
   if (!entry) throw new Error(`未找到版本 ${id}`);
-  return getJson(entry.url);
+  const version=await getJson(entry.url);
+  if(version.id!==id || !version.downloads?.client?.sha1) throw Error("官方版本資料不完整");
+  ensureDir(path.dirname(cache));
+  const temp=cache+"."+crypto.randomUUID();
+  fs.writeFileSync(temp,JSON.stringify(version));
+  fs.renameSync(temp,cache);
+  return version;
 }
 
 /* ------------------------------ 规则判定 ------------------------------ */
@@ -283,6 +302,7 @@ function downloadVersion(id) {
 }
 
 async function installVersion(id) {
+  if(!/^[\w][\w.-]*$/.test(id)) throw Error("無效的 Minecraft 版本");
   const version = await fetchVersion(id);
   const report = (stage, p) => send("lml:download:progress", { id, stage, progress: Math.min(1, p) });
 
@@ -420,7 +440,7 @@ async function launchVersion(id, account) {
     auth_access_token: account.accessToken || "offline",
     auth_session: account.accessToken || "offline",
     user_type: account.type === "microsoft" ? "msa" : "legacy",
-    version_name: forge?.id || id,
+    version_name: forge?.id || version.id,
     game_directory: gameDir,
     version_type: version.type,
     resolution_width: "1280",
@@ -441,8 +461,9 @@ async function launchVersion(id, account) {
     gameArgs = replaceArgs(version.minecraftArguments.split(" "), map);
   }
 
-  account.memoryMb=settings.memoryMb || account.memoryMb;
-  const memory = account.memoryMb ? [`-Xmx${account.memoryMb}M`] : ["-Xmx4096M"];
+  const automatic=Math.max(512,Math.min(4096,Math.floor(os.freemem()/1048576/2/256)*256));
+  const maximum=settings.memoryMb || account.memoryMb || automatic;
+  const memory=[`-Xms${Math.min(maximum,512)}M`,`-Xmx${maximum}M`];
   const cmd = [
     ...memory,
     ...jvmArgs,
@@ -510,6 +531,8 @@ async function downloadMod(project, version, instance=version, releaseId, shader
   await downloadFile(file.url, path.join(dir,shader?"shaderpacks":"mods", file.filename), undefined, {size:file.size,sha1:file.hashes.sha1});
   return file.filename;
 }
+let installerQueue=Promise.resolve();
+
 async function installForgeFamily(version,id,framework,settings) {
   const match=/^1\.(\d+)(?:\.(\d+))?$/.exec(version);
   const isNeo=framework==="neoforge";
@@ -557,11 +580,25 @@ async function configureInstance(version,settings) {
   if(settings.memoryMb!==null && (!Number.isInteger(settings.memoryMb)||settings.memoryMb<512||settings.memoryMb>65536)) throw Error("記憶體範圍為 512–65536 MB");
   const jvmArgs=settings.args.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
   if(jvmArgs.some(x=>!x.startsWith("-") || /^-Xm[xs]/i.test(x))) throw Error("每行請輸入一個 JVM 參數，記憶體請使用專屬欄位");
-  const id=settings.loader==="vanilla"?version:version+"-"+settings.loader;
-  const dir=instanceDir(id);
-  ensureDir(dir);
+  const base=settings.loader==="vanilla"?version:version+"-"+settings.loader;
+  ensureDir(path.join(userData,"instances"));
+  let id=base, number=0, dir;
+  while(true) {
+    dir=instanceDir(id);
+    try {fs.mkdirSync(dir);break;}
+    catch(error) {
+      if(error.code!=="EEXIST")throw error;
+      id=base+"-copy-"+(++number);
+    }
+  }
+  const pending=path.join(dir,".installing");
+  fs.writeFileSync(pending,"");
   let forgeProfile;
-  if(["forge","neoforge"].includes(settings.loader)) forgeProfile=await installForgeFamily(version,id,settings.loader,settings);
+  if(["forge","neoforge"].includes(settings.loader)) {
+    const install=installerQueue.then(()=>installForgeFamily(version,id,settings.loader,settings));
+    installerQueue=install.catch(()=>{});
+    forgeProfile=await install;
+  }
   else if(settings.loader!=="vanilla") await installFabric(version,id,settings.loader);
   if(settings.uncapFps) {
     const options=path.join(dir,"options.txt");
@@ -573,6 +610,7 @@ async function configureInstance(version,settings) {
   const temp=filename+"."+crypto.randomUUID();
   fs.writeFileSync(temp,JSON.stringify({version,loader:settings.loader,forgeProfile,javaPath:settings.javaPath,memoryMb:settings.memoryMb,jvmArgs}));
   fs.renameSync(temp,filename);
+  fs.rmSync(pending,{force:true});
   return id;
 }
 function discoverInstances() {
@@ -584,6 +622,7 @@ function discoverInstances() {
     const folder=path.join(root,entry.name);
     const read=name=>{try{return JSON.parse(fs.readFileSync(path.join(folder,name),"utf8"));}catch{return null;}};
     const settings=read("launch-settings.json");
+    if(!settings && fs.existsSync(path.join(folder,".installing"))) continue;
     const loaderProfile=read("fabric.json");
     const version=settings?.version || loaderProfile?.version || entry.name.replace(/-(fabric|quilt|forge|neoforge)$/,"");
     if(!/^[\w][\w.-]*$/.test(version)) continue;
@@ -607,6 +646,8 @@ module.exports = {
   launchVersion,
   offlineUUID,
 };
+
+
 
 
 

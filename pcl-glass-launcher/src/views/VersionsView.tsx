@@ -1,3 +1,4 @@
+import { t } from "../locale";
 import { DownloadView } from "./DownloadView";
 import { useState } from "react";
 import { Button, Dialog, Glass, Input, Modal, ModalClose, Select, Switch } from "@glisse";
@@ -36,7 +37,7 @@ export function VersionsView() {
         <SectionTitle
           title={`已安装版本 · ${state.versions.filter((v) => v.installed).length}`}
           sub="各版本独立存档与模组目录，互不干扰"
-          action={<Button icon={<PlusIcon />} onClick={() => setImportOpen(true)}>导入版本</Button>}
+          action={<Button icon={<PlusIcon />} onClick={() => setImportOpen(true)}>{t("导入版本")}</Button>}
         />
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {state.versions.filter((v) => v.installed).map((v) => (
@@ -45,7 +46,7 @@ export function VersionsView() {
               <div style={{ minWidth: 0, flex: 1 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 700 }}>
                   {v.label}
-                  {v.isDefault && <span style={{ display: "inline-flex", alignItems: "center", gap: 3, fontSize: 11, color: "hsl(140 70% 60%)" }}><CheckIcon width={13} height={13} />默认</span>}
+                  {v.isDefault && <span style={{ display: "inline-flex", alignItems: "center", gap: 3, fontSize: 11, color: "hsl(140 70% 60%)" }}><CheckIcon width={13} height={13} />{t("默认")}</span>}
                 </div>
                 <div style={{ fontSize: 12, opacity: 0.55 }}>
                   {loaderLabel(v.loader)} · {v.sizeMb} MB · 上次游玩 {v.lastPlayed ?? "—"}
@@ -55,8 +56,8 @@ export function VersionsView() {
                 隔离
                 <Switch aria-label={`版本隔离 ${v.label}`} checked={v.isolated} onCheckedChange={() => actions.toggleIsolation(v.id)} />
               </div>
-              <Button onClick={()=>setInstance(v)}>模組與框架</Button>
-              {!v.isDefault && <Button size="sm" onClick={() => actions.selectVersion(v.id)}>设为默认</Button>}
+              <Button onClick={()=>setInstance(v)}>{t("模組與框架")}</Button>
+              {!v.isDefault && <Button size="sm" onClick={() => actions.selectVersion(v.id)}>{t("设为默认")}</Button>}
               <Button size="sm" icon={<PencilIcon />} aria-label="重命名" onClick={() => openRename(v)} />
               <Button size="sm" destructive icon={<TrashIcon />} aria-label="删除" onClick={() => setDeleteTarget(v)} />
             </div>
@@ -71,8 +72,8 @@ export function VersionsView() {
         description="仅修改启动器内的显示名称，不影响游戏文件。"
         actions={
           <>
-            <Button onClick={() => setRenameTarget(null)}>取消</Button>
-            <Button variant="filled" onClick={() => { if (renameTarget) actions.renameVersion(renameTarget.id, renameValue.trim() || renameTarget.label); setRenameTarget(null); }}>保存</Button>
+            <Button onClick={() => setRenameTarget(null)}>{t("取消")}</Button>
+            <Button variant="filled" onClick={() => { if (renameTarget) actions.renameVersion(renameTarget.id, renameValue.trim() || renameTarget.label); setRenameTarget(null); }}>{t("保存")}</Button>
           </>
         }
       >
@@ -86,7 +87,7 @@ export function VersionsView() {
         description="将移除该版本及其独立目录，存档与模组不会被自动备份，无法撤销。"
         actions={
           <>
-            <Button onClick={() => setDeleteTarget(null)}>取消</Button>
+            <Button onClick={() => setDeleteTarget(null)}>{t("取消")}</Button>
             <Button destructive onClick={() => { if (deleteTarget) actions.removeVersion(deleteTarget.id); setDeleteTarget(null); }}>删除</Button>
           </>
         }
@@ -94,7 +95,7 @@ export function VersionsView() {
 
       <Modal open={importOpen} onOpenChange={setImportOpen} size="sm" title="导入本地版本"
         footer={<>
-          <ModalClose onClick={() => setImportOpen(false)}>取消</ModalClose>
+          <ModalClose onClick={() => setImportOpen(false)}>{t("取消")}</ModalClose>
           <Button variant="filled" onClick={() => { actions.importVersion(importName, importLoader); setImportOpen(false); setImportName(""); }}>导入</Button>
         </>}>
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>

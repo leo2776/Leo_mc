@@ -1,3 +1,5 @@
+import { numberedLabel } from "./data/instance";
+import { t, useLocale } from "./locale";
 import { SkinsView } from "./views/SkinsView";
 import { useEffect, useState } from "react";
 import { Button, Glass, Toolbar, ToolbarTitle } from "@glisse";
@@ -40,12 +42,24 @@ export default function App() {
   const [wizardDone, setWizardDone] = useState(() => localStorage.getItem("lml-wizard-v1") === "1");
   const [view, setView] = useState<ViewKey>("home");
   const state = useLauncherStore();
+  const locale=useLocale();
+  const {theme,compactSidebar,reduceMotion}=state.settings;
+  useEffect(()=>{
+    const root=document.documentElement;
+    root.lang=locale;
+    root.dataset.motion=reduceMotion?"reduced":"full";
+    const mode=matchMedia("(prefers-color-scheme: dark)");
+    const apply=()=>{root.dataset.theme=theme==="auto"?(mode.matches?"dark":"light"):theme||"dark";};
+    apply();
+    mode.addEventListener("change",apply);
+    return ()=>mode.removeEventListener("change",apply);
+  },[theme,locale,reduceMotion]);
   const pending = state.tasks.filter((t) => !t.done);
 
   useEffect(()=>{
     window.lml?.discoverInstances().then(rows=>{
       for(const item of rows) if(!state.versions.some(v=>v.id===item.id && v.installed)) {
-        actions.importVersion(item.loader==="vanilla"?item.version:item.version+" · "+item.loader,item.loader,item.id);
+        actions.importVersion(numberedLabel(item.loader==="vanilla"?item.version:item.version+" · "+item.loader,item.id),item.loader,item.id);
       }
     }).catch(console.warn);
   },[]);
@@ -53,7 +67,7 @@ export default function App() {
   if (!wizardDone) return <WizardView onDone={() => setWizardDone(true)} />;
 
   return (
-    <div className="launcher-shell">
+    <div className={"launcher-shell"+(compactSidebar?" compact-sidebar":"")}>
       <div data-glisse-backdrop="" style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
         <div style={{ position: "absolute", width: 520, height: 520, borderRadius: "50%", background: "radial-gradient(circle, rgb(64 120 255 / 0.45), transparent 65%)", top: -160, left: -120 }} />
         <div style={{ position: "absolute", width: 460, height: 460, borderRadius: "50%", background: "radial-gradient(circle, rgb(255 90 160 / 0.35), transparent 65%)", bottom: -140, right: -100 }} />
@@ -61,12 +75,12 @@ export default function App() {
       </div>
 
       <div style={{ position: "relative", display: "flex", height: "100%", padding: 16, gap: 16 }}>
-        <Glass variant="regular" className="launcher-sidebar" style={{ width: 216, borderRadius: 23, padding: 14, display: "flex", flexDirection: "column", gap: 6 }}>
+        <Glass variant="regular" className="launcher-sidebar" style={{ width: compactSidebar?64:216, borderRadius: 23, padding: 14, display: "flex", flexDirection: "column", gap: 6 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 8px 14px" }}>
             <div style={{ width: 38, height: 38, borderRadius: 12, background: "linear-gradient(135deg,#38bdf8,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center" }}>
               <GamepadIcon width={20} height={20} />
             </div>
-            <div>
+            <div className="launcher-brand">
               <div style={{ fontWeight: 800, fontSize: 14 }}>Leo Minecraft</div>
               <div style={{ fontSize: 11, opacity: 0.55 }}>Launcher · LML</div>
             </div>
@@ -79,27 +93,29 @@ export default function App() {
                 onClick={() => setView(item.key)}
                 icon={item.icon}
                 className="launcher-nav"
+                aria-label={t(item.label)}
+                title={t(item.label)}
                 aria-current={active ? "page" : undefined}
                 style={{
-                  justifyContent: "flex-start",
+                  justifyContent: compactSidebar?"center":"flex-start",
                   width: "100%",
                   textAlign: "left",
                 }}
               >
-                {item.label}
+                {!compactSidebar && t(item.label)}
               </Button>
             );
           })}
-          <div style={{ marginTop: "auto", fontSize: 11, opacity: 0.5, padding: "8px 8px 2px" }}>
-            {pending.length > 0 ? `正在下载 ${pending.length} 项…` : "所有任务已完成"}
+          <div className="launcher-activity" style={{ marginTop: "auto", fontSize: 11, opacity: 0.5, padding: "8px 8px 2px" }}>
+            {pending.length > 0 ? `正在下载 ${pending.length} 项…` : t("所有任务已完成")}
           </div>
         </Glass>
 
         <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
           <Toolbar
-            aria-label="启动器工具栏"
+            aria-label={t("启动器工具栏")}
             items={[
-              [<ToolbarTitle key="t" title={NAV.find((n) => n.key === view)?.label ?? ""} />],
+              [<ToolbarTitle key="t" title={t(NAV.find((n) => n.key === view)?.label ?? "")} />],
               "spacer",
               ...(pending.length > 0
                 ? [[{ label: `下载中 ${pending.length}`, icon: <DownloadIcon />, pressed: true }]]
@@ -125,6 +141,9 @@ export default function App() {
     </div>
   );
 }
+
+
+
 
 
 
