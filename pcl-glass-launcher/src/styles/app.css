@@ -313,8 +313,8 @@ body {
 .update-actions {display:flex;gap:8px;flex-wrap:wrap}
 
 :root .launcher-shell[data-toolbox-effect="yellow"] {background:linear-gradient(145deg,#806221,#9f7928 60%,#684b32)}
-.toolbox-credit {margin-top:18px;font-size:12px}
-.toolbox-credit a {color:inherit}
+.toolbox-random-logo {position:fixed;z-index:1090;inset:auto 24px 24px auto;display:grid;justify-items:end;gap:7px;max-width:calc(100vw - 48px);color:var(--lg-foreground)}
+.toolbox-random-logo [role="status"]:empty {display:none}
 .toolbox-logo-tap {display:inline-block;animation:toolbox-logo-tap .17s ease-out}
 @keyframes toolbox-logo-tap {40%{transform:translate(3px,-2px) rotate(7deg)}}
 /* PCL1 reference: formBlueScreen.xaml and its timed progress handler. */

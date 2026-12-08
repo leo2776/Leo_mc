@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Button, Dialog } from "@glisse";
 import { t, useLocale } from "../locale";
 
@@ -11,10 +12,13 @@ function dailyScore(date: Date) {
 
 export type ToolboxEffect = "shrink" | "grow" | "color" | "yellow";
 
+const prankEvents = ["shrink", "grow", "color", "blue", "logo"] as const;
+
 export function ToolboxView({ onPrank }: { onPrank: (effect: ToolboxEffect) => void }) {
   const locale = useLocale();
   const [date, setDate] = useState<Date | null>(null);
   const [prank, setPrank] = useState(false);
+  const [logoVisible, setLogoVisible] = useState(false);
   const [logoClicks, setLogoClicks] = useState(0);
   const [yellowUnlocked, setYellowUnlocked] = useState(() => localStorage.getItem("leo.toolbox.yellow") === "1");
   const [blueScreen, setBlueScreen] = useState(false);
@@ -37,14 +41,27 @@ export function ToolboxView({ onPrank }: { onPrank: (effect: ToolboxEffect) => v
     };
   }, [blueScreen]);
 
+  function confirmPrank() {
+    setPrank(false);
+    const event = prankEvents[Math.floor(Math.random() * prankEvents.length)];
+    setLogoVisible(event === "logo");
+    if (event === "blue") {
+      setBlueProgress(0);
+      setBlueScreen(true);
+    } else if (event !== "logo") {
+      onPrank(event);
+    }
+  }
+
   function clickLogo() {
     const clicks = logoClicks + 1;
     setLogoClicks(clicks);
-    if (clicks !== 75 || yellowUnlocked) return;
+    if (!yellowUnlocked && clicks < 75) return;
     setYellowUnlocked(true);
     localStorage.setItem("leo.toolbox.yellow", "1");
+    setLogoVisible(false);
+    onPrank("yellow");
   }
-
 
   return <main className="play-page toolbox-page">
     <header className="play-heading"><h1>{t("百寶箱")}</h1></header>
@@ -61,15 +78,13 @@ export function ToolboxView({ onPrank }: { onPrank: (effect: ToolboxEffect) => v
         <h2>{t("千萬別點")}</h2>
         <Button onClick={() => setPrank(true)}>{t("千萬別點")}</Button>
       </section>
-      <section className="play-panel toolbox-tool">
-        <h2>{t("初代 PCL 彩蛋")}</h2>
+    </div>
+    {logoVisible && createPortal(
+      <div className="toolbox-random-logo">
         <Button onClick={clickLogo}><span key={logoClicks} className={logoClicks ? "toolbox-logo-tap" : undefined}>PCL</span></Button>
         <span role="status">{logoClicks === 5 ? t("你還在點啊？") : logoClicks === 25 ? t("還有一點路。") : logoClicks === 50 ? t("快到了。") : ""}</span>
-        {yellowUnlocked && <Button onClick={() => onPrank("yellow")}>{t("混亂黃")}</Button>}
-        <Button onClick={() => { setBlueProgress(0); setBlueScreen(true); }}>{t("模擬藍屏")}</Button>
-      </section>
-    </div>
-    <footer className="toolbox-credit">{t("初代彩蛋參考")} <a href="https://github.com/LTCatt/PCL1/tree/27e55fe" target="_blank" rel="noreferrer">PCL1 · LTCatt</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a></footer>
+      </div>, document.body,
+    )}
     <dialog ref={blueDialog} className="toolbox-blue-screen" aria-label={t("模擬藍屏")}
       onCancel={event => { event.preventDefault(); setBlueScreen(false); }}>
       <div className="toolbox-blue-content">
@@ -83,9 +98,9 @@ export function ToolboxView({ onPrank }: { onPrank: (effect: ToolboxEffect) => v
     <Dialog open={prank} onOpenChange={setPrank}
       title={t("最後警告")}
       actions={<>
-        <Button onClick={() => { setPrank(false); onPrank("shrink"); }}>{t("確定")}</Button>
-        <Button onClick={() => { setPrank(false); onPrank("grow"); }}>{t("確定")}</Button>
-        <Button onClick={() => { setPrank(false); onPrank("color"); }}>{t("確定")}</Button>
+        <Button onClick={confirmPrank}>{t("確定")}</Button>
+        <Button onClick={confirmPrank}>{t("確定")}</Button>
+        <Button onClick={confirmPrank}>{t("確定")}</Button>
       </>} />
   </main>;
 }
