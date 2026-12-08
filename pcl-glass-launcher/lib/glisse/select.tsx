@@ -79,17 +79,25 @@ export const Select: ForwardRefExoticComponent<SelectProps & RefAttributes<HTMLS
   function showOptions() {
     const popup=popupRef.current!;
     if(popup.matches(":popover-open")) {popup.hidePopover();return;}
-    const rect=triggerRef.current!.getBoundingClientRect();
-    const below=window.innerHeight-rect.bottom-8;
-    const above=rect.top-8;
-    const opensAbove=below<160 && above>below;
-    popup.style.left=Math.max(8,Math.min(rect.left,window.innerWidth-Math.max(210,rect.width)-8))+"px";
-    popup.style.minWidth=Math.min(rect.width,window.innerWidth-16)+"px";
-    popup.style.maxHeight=Math.min(320, opensAbove?above:below)+"px";
-    popup.style.top=opensAbove?"auto":rect.bottom+5+"px";
-    popup.style.bottom=opensAbove?window.innerHeight-rect.top+5+"px":"auto";
+    positionOptions();
     popup.showPopover();
     setOpen(true);
+  }
+
+  function positionOptions() {
+    const popup = popupRef.current!;
+    const rect = triggerRef.current!.getBoundingClientRect();
+    const edge = 8;
+    const gap = 4;
+    const below = Math.max(0, window.innerHeight - rect.bottom - edge - gap);
+    const above = Math.max(0, rect.top - edge - gap);
+    const opensAbove = below < 160 && above > below;
+    const width = Math.min(Math.max(144, rect.width), window.innerWidth - edge * 2);
+    popup.style.width = width + "px";
+    popup.style.left = Math.max(edge, Math.min(rect.left, window.innerWidth - width - edge)) + "px";
+    popup.style.maxHeight = Math.min(320, opensAbove ? above : below) + "px";
+    popup.style.top = opensAbove ? "auto" : rect.bottom + gap + "px";
+    popup.style.bottom = opensAbove ? window.innerHeight - rect.top + gap + "px" : "auto";
   }
 
   useLayoutEffect(() => {
@@ -97,6 +105,16 @@ export const Select: ForwardRefExoticComponent<SelectProps & RefAttributes<HTMLS
     const popup=popupRef.current!;
     const selected=popup.querySelector<HTMLElement>('[aria-selected="true"]:not(:disabled)');
     (selected || popup.querySelector<HTMLElement>("button:not(:disabled)"))?.focus();
+    const reposition = (event: Event) => {
+      if (event.target instanceof Node && popup.contains(event.target)) return;
+      positionOptions();
+    };
+    window.addEventListener("resize", reposition);
+    window.addEventListener("scroll", reposition, true);
+    return () => {
+      window.removeEventListener("resize", reposition);
+      window.removeEventListener("scroll", reposition, true);
+    };
   },[open]);
 
   return (
@@ -111,7 +129,7 @@ export const Select: ForwardRefExoticComponent<SelectProps & RefAttributes<HTMLS
       <button ref={triggerRef} type="button" className="lg-picker-trigger" disabled={props.disabled}
         aria-label={props["aria-label"] || "選擇"} aria-haspopup="listbox" aria-expanded={open}
         onClick={showOptions} onKeyDown={e=>{if(e.key==="ArrowDown" && !open){e.preventDefault();showOptions();}}}>
-        <span>{items.find(item=>item.value===value)?.label || "選擇"}</span><span aria-hidden>⌄</span>
+        <span>{items.find(item=>item.value===value)?.label || "選擇"}</span><svg className="lg-picker-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="m3 5 3 3 3-3"/></svg>
       </button>
       <div ref={popupRef} popover="auto" className="lg-picker-popup" role="listbox"
         aria-label={props["aria-label"] || "選擇"}
@@ -124,7 +142,8 @@ export const Select: ForwardRefExoticComponent<SelectProps & RefAttributes<HTMLS
         }}>
         {open && items.map(item=><button type="button" key={item.value} role="option" disabled={item.disabled}
           aria-selected={item.value===value} onClick={()=>{setValue(item.value);popupRef.current?.hidePopover();triggerRef.current?.focus();}}>
-          <span aria-hidden>{item.value===value?"✓":""}</span>{item.label}
+          <span className="lg-picker-check" aria-hidden="true">{item.value===value && <svg viewBox="0 0 12 12"><path d="m2.5 6 2.3 2.3 4.7-4.5"/></svg>}</span>
+          <span className="lg-picker-label">{item.label}</span>
         </button>)}
       </div>
     </span>

@@ -83,6 +83,16 @@ function serveLauncher(request) {
 }let win = null;
 
 function registerIpc() {
+  ipcMain.handle("window:control", (event, action) => {
+    const window = BrowserWindow.fromWebContents(event.sender);
+    if (window !== win || !window) return;
+    if (action === "minimize") window.minimize();
+    if (action === "toggle-maximize") {
+      if (window.isMaximized()) window.unmaximize();
+      else window.maximize();
+    }
+    if (action === "close") window.close();
+  });
   ipcMain.handle("instances:discover",()=>launcher.discoverInstances());
   const skinImage=bytes=>{
     const image=require("electron").nativeImage.createFromBuffer(bytes);
@@ -149,6 +159,7 @@ async function createWindow() {
 
   win = new BrowserWindow({
     show:false,
+    frame:false,
     width: 1320,
     height: 860,
     minWidth: 1080,
@@ -164,6 +175,9 @@ async function createWindow() {
     },
   });
 
+  const reportMaximized = () => win.webContents.send("window:maximized", win.isMaximized());
+  win.on("maximize", reportMaximized);
+  win.on("unmaximize", reportMaximized);
   Menu.setApplicationMenu(null);
   await restoreStorage(win);
   await win.loadURL(launcherOrigin+"/");

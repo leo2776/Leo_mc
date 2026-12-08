@@ -35,7 +35,7 @@ function Cover({ hue, label, icon }: { hue: number; label: string; icon: React.R
 }
 
 const catalogCache=new Map<string,{hits:ModHit[]; total:number; time:number}>();
-export function DownloadView({instance}:{instance?:import("../data/types").GameVersion}={}) {
+export function DownloadView({instance,back,openDownloads}:{instance?:import("../data/types").GameVersion;back?:()=>void;openDownloads?:()=>void}={}) {
   const state = useLauncherStore();
   const [cat, setCat] = useState<Cat>(instance?"mod":"version");
   const [query, setQuery] = useState("");
@@ -92,11 +92,19 @@ export function DownloadView({instance}:{instance?:import("../data/types").GameV
 
   const target=instanceGameVersion((instance?.id.startsWith("imp-")?instance.label:instance?.id) || "1.21.1");
   const [page,setPage]=useState(0), [total,setTotal]=useState(0), [refresh,setRefresh]=useState(0);
-  const [install,setInstall]=useState(false), [framework,setFramework]=useState(""), [installing,setInstalling]=useState(false);
+  const [library,setLibrary]=useState(true);
+  const [fileError,setFileError]=useState("");
+  const [filesReady,setFilesReady]=useState(false);
   const [files,setFiles]=useState<string[]>([]);
   const folder=instance?.id.startsWith("imp-")?target:instance?.id || target;
-  const loadFiles=()=>window.lml?.instanceFiles(folder).then(setFiles).catch(e=>setFramework(String(e)));
-  useEffect(()=>{if(instance)loadFiles();},[folder]);
+  const loadFiles=()=>{
+    setFilesReady(false);
+    setFileError("");
+    window.lml?.instanceFiles(folder,shader).then(setFiles).catch(e=>setFileError(String(e))).finally(()=>setFilesReady(true));
+  };
+  const vanilla=instance?.loader==="vanilla";
+  useEffect(()=>{if(instance && !vanilla)loadFiles();},[folder,shader,vanilla]);
+  const browsing=!instance || (!library && !vanilla);
   const [hits, setHits] = useState<ModHit[]>([]);
   const [selected,setSelected]=useState<ModHit|null>(null);
   const [sort,setSort]=useState("relevance");
@@ -110,31 +118,31 @@ export function DownloadView({instance}:{instance?:import("../data/types").GameV
   const [catalogStatus,setCatalogStatus] = useState("");
   const [modStatus,setModStatus] = useState<Record<string,string>>({});
   useEffect(() => {
-    if (cat !== "mod" && !shader) return;
+    if (!browsing || (cat !== "mod" && !shader)) return;
     const controller = new AbortController();
     const key=JSON.stringify([cat,q,target,sort,page,instance?.loader]);
     const cached=catalogCache.get(key);
-    if(cached){setHits(cached.hits);setTotal(cached.total);setCatalogStatus("快取 · "+new Date(cached.time).toLocaleTimeString());}
+    if(cached){setHits(cached.hits);setTotal(cached.total);setCatalogStatus(t("快取")+" · "+new Date(cached.time).toLocaleTimeString(document.documentElement.lang));}
     else {setHits([]);setTotal(0);}
-    if(!cached)setCatalogStatus("正在連接 Modrinth…");
+    if(!cached)setCatalogStatus(t("正在連接 Modrinth…"));
     const timer = setTimeout(async () => {
       try {
         const params = new URLSearchParams({limit:"30",offset:String(page*30),index:sort,query:q, facets:JSON.stringify([[shader?"project_type:shader":"project_type:mod"],[shader?"categories:iris":"categories:"+(instance?.loader && instance.loader!=="vanilla"?instance.loader:"fabric")],["versions:"+target]])});
         const response = await fetch("https://api.modrinth.com/v2/search?"+params,{signal:controller.signal});
         if (!response.ok) throw new Error("HTTP "+response.status);
         const data = await response.json();
-        if (!controller.signal.aborted) { catalogCache.set(key,{hits:data.hits,total:data.total_hits,time:Date.now()});setTotal(data.total_hits);setHits(data.hits); setCatalogStatus(data.hits.length ? "Modrinth · 已更新 "+new Date().toLocaleTimeString() : "沒有相符的模組"); }
+        if (!controller.signal.aborted) { catalogCache.set(key,{hits:data.hits,total:data.total_hits,time:Date.now()});setTotal(data.total_hits);setHits(data.hits); setCatalogStatus(data.hits.length ? "Modrinth · "+t("已更新")+" "+new Date().toLocaleTimeString(document.documentElement.lang) : t("沒有相符的模組")); }
       } catch (err) { if (!controller.signal.aborted) setCatalogStatus(String(err)); }
     },250);
     return () => {clearTimeout(timer);controller.abort();};
-  },[cat,q,target,sort,page,refresh]);
+  },[browsing,cat,q,target,sort,page,refresh,instance?.loader]);
   const [modInstall,setModInstall]=useState(false);
   const [dest,setDest]=useState(folder);
   const [release,setRelease]=useState("");
   const [releases,setReleases]=useState<{id:string;version_number:string;files:{filename:string;primary:boolean}[]}[]>([]);
   const [releaseStatus,setReleaseStatus]=useState("");
   const [writing,setWriting]=useState(false);
-  const candidates=state.versions.filter(v=>v.installed && v.loader!=="vanilla");
+  const candidates=state.versions.filter(v=>v.installed && v.loader!=="vanilla" && (!instance || v.id===instance.id));
   const destination=candidates.find(v=>v.id===dest);
   const destVersion=instanceGameVersion((destination?.id.startsWith("imp-")?destination.label:dest));
   const [installedFiles,setInstalledFiles]=useState<string[]>([]);
@@ -148,11 +156,11 @@ export function DownloadView({instance}:{instance?:import("../data/types").GameV
     let active=true;
     window.lml?.instanceFiles(dest.startsWith("imp-")?destVersion:dest,shader).then(files=>{if(active)setInstalledFiles(files);}).catch(()=>{});
     const ctl=new AbortController();
-    setRelease("");setReleases([]);setReleaseStatus("取得相容版本…");
+    setRelease("");setReleases([]);setReleaseStatus(t("取得相容版本…"));
     const params=new URLSearchParams({game_versions:JSON.stringify([destVersion]),loaders:JSON.stringify([shader?"iris":destination.loader])});
     fetch("https://api.modrinth.com/v2/project/"+selected.project_id+"/version?"+params,{signal:ctl.signal})
       .then(async r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json();})
-      .then(rows=>{if(ctl.signal.aborted)return;rows.sort((a:{date_published:string},b:{date_published:string})=>b.date_published.localeCompare(a.date_published));setReleases(rows);setRelease(rows[0]?.id || "");setReleaseStatus(rows.length?"":"此實例沒有相容版本");})
+      .then(rows=>{if(ctl.signal.aborted)return;rows.sort((a:{date_published:string},b:{date_published:string})=>b.date_published.localeCompare(a.date_published));setReleases(rows);setRelease(rows[0]?.id || "");setReleaseStatus(rows.length?"":t("此實例沒有相容版本"));})
       .catch(e=>{if(!ctl.signal.aborted)setReleaseStatus(String(e));});
     return ()=>{active=false;ctl.abort();};
   },[modInstall,selected,destVersion,dest,shader]);
@@ -161,7 +169,7 @@ export function DownloadView({instance}:{instance?:import("../data/types").GameV
     try {
       const dir=dest.startsWith("imp-")?destVersion:dest;
       const filename=await window.lml!.downloadMod(id,destVersion,dir,release,shader);
-      setModStatus(s=>({...s,[target+"/"+id]:"已下載至 "+dir+" · "+filename}));setInstalledFiles(files=>[...files,filename]);setReleaseStatus("✓ 已安裝");loadFiles();
+      setModStatus(s=>({...s,[target+"/"+id]:t("已下載至")+" "+dir+" · "+filename}));setInstalledFiles(files=>[...files,filename]);setReleaseStatus("✓ "+t("已安裝"));loadFiles();
     } catch(e){setReleaseStatus(String(e));}finally{setWriting(false);}
   }  const packList = (packs[cat as Exclude<Cat, "version" | "mod">] ?? []).filter(
     (p) => !q || p.name.toLowerCase().includes(q) || p.author.toLowerCase().includes(q)
@@ -175,21 +183,34 @@ export function DownloadView({instance}:{instance?:import("../data/types").GameV
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+      {instance && <header className="instance-header">
+        <Button onClick={back}>‹ {t("實例管理")}</Button>
+        <div className="instance-heading"><span className="instance-icon"><CubeIcon width={27} height={27}/></span><div><h1>{instance.label}</h1><p>Minecraft {target} · {vanilla?t("原版"):instance.loader}</p></div></div>
+        <div className="instance-tabs" aria-label={t("實例管理")}>
+          <Button aria-pressed={library && !shader} onClick={()=>{setCat("mod");setLibrary(true);setSelected(null);setModInstall(false);setPage(0);}}>{t("已安裝模組")}</Button>
+          <Button aria-pressed={!library && !shader} disabled={vanilla} onClick={()=>{setCat("mod");setLibrary(false);setSelected(null);setModInstall(false);setPage(0);}}>{t("探索模組")}</Button>
+          <Button aria-pressed={shader} disabled={vanilla} onClick={()=>{setCat("shader");setLibrary(false);setSelected(null);setModInstall(false);setPage(0);}}>{t("探索光影")}</Button>
+        </div>
+      </header>}
+      {instance && !browsing && <section className="mod-browser instance-library">
+        <div className="mod-tools"><h2>{t("已安裝模組")}</h2>{!vanilla && <><Button onClick={loadFiles}>{t("重新整理")}</Button><Button variant="filled" onClick={()=>setLibrary(false)}>{t("探索模組")}</Button></>}</div>
+        {vanilla ? <><p>{t("原版實例請從下載遊戲建立有模組載入器的實例。")}</p><Button variant="filled" onClick={openDownloads}>{t("下載遊戲")}</Button></> : fileError ? <p role="alert">{fileError}</p> : !filesReady ? <p role="status">{t("正在讀取檔案…")}</p> : files.length ? <ul>{files.map(f=><li key={f}>{f}</li>)}</ul> : <p>{t("此實例尚未安裝模組。")}</p>}
+      </section>}
+      {browsing && !selected && <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
         {!instance && <SegmentedControl aria-label={t("下载分类")} items={CATS.filter(c=>c.value!=="mod").map((c) => ({ value: c.value, label: t(c.label) }))} value={cat} onValueChange={(v) => setCat(v as Cat)} />}
         <div style={{ flex: 1, minWidth: 180 }}>
           <SearchField aria-label={t("搜索")} placeholder={t("搜索名称、作者…")} value={query} onValueChange={v=>{setQuery(v);setPage(0);}} />
         </div>
-        {cat !== "mod" && <Select aria-label={t("下载来源")} items={sourceItems} value={source} onValueChange={setSource} />}
-      </div>
+        {!instance && cat !== "mod" && !shader && <Select aria-label={t("下载来源")} items={sourceItems} value={source} onValueChange={setSource} />}
+      </div>}
 
-      {cat==="version" && <div className="mod-tools"><Button onClick={reload} disabled={loadingList}>{loadingList?"更新中…":t("重新整理版本")}</Button><label><input type="checkbox" checked={showSnapshots} onChange={e=>setShowSnapshots(e.target.checked)}/> {t("包含快照與歷史版本")}</label>{manifestError && <span role="alert">{manifestError}</span>}</div>}
+      {cat==="version" && <div className="mod-tools"><Button onClick={reload} disabled={loadingList}>{loadingList?"更新中…":t("重新整理版本")}</Button><label className="check-label"><input className="launcher-check" type="checkbox" checked={showSnapshots} onChange={e=>setShowSnapshots(e.target.checked)}/> {t("包含快照與歷史版本")}</label>{manifestError && <span role="alert">{manifestError}</span>}</div>}
       {setup && <div className="install-shade"><section role="dialog" aria-label={t("安裝遊戲")} className="setup-form"><h2>{t("安裝 Minecraft")} {setup}</h2>
         <label>{t("模組框架")} <Select aria-label={t("模組框架")} value={loader} onValueChange={v=>setLoader(v as typeof loader)} items={[{value:"vanilla",label:t("原版")},{value:"fabric",label:"Fabric Loader"},{value:"quilt",label:"Quilt Loader"},{value:"forge",label:"Forge"},{value:"neoforge",label:"NeoForge"}]}/></label>
         <label>Java <Button onClick={async()=>{const file=await window.lml!.chooseJava();if(file)setJavaPath(file);}}>{javaPath || t("自動選擇 · 瀏覽…")}</Button></label>
         {javaPath && <Button onClick={()=>setJavaPath("")}>{t("使用自動選擇")}</Button>}
         <label>{t("實例記憶體（MB）")}<input type="number" min="512" max="65536" placeholder={t("設定使用的記憶體")} value={memory} onChange={e=>setMemory(e.target.value)}/></label>
-        <label><input type="checkbox" checked={uncapFps} onChange={e=>setUncapFps(e.target.checked)}/> {t("解除 FPS 上限並關閉垂直同步")}</label><label>{t("額外 JVM 參數")}<textarea value={args} onChange={e=>setArgs(e.target.value)} placeholder={t("選填，每行一個參數")}/></label>
+        <label className="check-label"><input className="launcher-check" type="checkbox" checked={uncapFps} onChange={e=>setUncapFps(e.target.checked)}/> {t("解除 FPS 上限並關閉垂直同步")}</label><label>{t("額外 JVM 參數")}<textarea value={args} onChange={e=>setArgs(e.target.value)} placeholder={t("選填，每行一個參數")}/></label>
         {downloadError[setup] && <p role="alert">{downloadError[setup]}</p>}
         <div><Button disabled={busy[setup]!=null && !downloadError[setup]} onClick={()=>dlRemote(setup)}>{busy[setup]!=null?t("安裝中…"):t("下載並安裝")}</Button> <Button disabled={busy[setup]!=null} onClick={()=>setSetup("")}>{t("取消")}</Button></div>
       </section></div>}
@@ -246,29 +267,27 @@ export function DownloadView({instance}:{instance?:import("../data/types").GameV
         </div>
       )}
 
-      {(cat === "mod" || shader) && (
-        selected ? <ModPage key={selected.project_id} mod={selected} back={()=>setSelected(null)} action={<div className="mod-tools">
-          <Button onClick={()=>bookmark(selected)}>{saved.some(m=>m.project_id===selected.project_id)?"取消收藏":"收藏模組"}</Button>
-          <Button onClick={()=>{setDest(candidates.find(v=>v.id===instance?.id)?.id || "");setInstalledFiles([]);setModInstall(true);}}>{t("選擇實例與模組版本")}</Button>
-          {modInstall && <div className="install-shade"><section className="setup-form" role="dialog" aria-label="安裝模組"><h2>{selected.title}</h2><label>{t("安裝至實例")} <Select aria-label="目標實例" value={dest} onValueChange={setDest} items={candidates.map(v=>({value:v.id,label:v.label}))}/></label><label>{t("相容版本")} <Select aria-label="模組版本" value={release} onValueChange={setRelease} items={releases.map((r,i)=>({value:r.id,label:r.version_number+(i===0?" · 最新相容版":"")}))}/></label><p>{releaseStatus}</p><div><Button disabled={!release || writing || alreadyInstalled || !destination} onClick={()=>fetchMod(selected.project_id)}>{alreadyInstalled?"✓ 已安裝":writing?"下載中…":t("確認下載")}</Button> <Button disabled={writing} onClick={()=>setModInstall(false)}>{t("取消")}</Button></div></section></div>}
+      {browsing && (cat === "mod" || shader) && (
+        selected ? <ModPage key={selected.project_id} mod={selected} back={()=>{setSelected(null);setModInstall(false);}} action={<div className="mod-tools">
+          <Button onClick={()=>bookmark(selected)}>{saved.some(m=>m.project_id===selected.project_id)?t("取消收藏"):t("收藏模組")}</Button>
+          <Button onClick={()=>{setDest(candidates.find(v=>v.id===instance?.id)?.id || "");setInstalledFiles([]);setModInstall(true);}}>{t(instance?"選擇相容版本":"選擇實例與模組版本")}</Button>
+          {modInstall && <div className="install-shade"><section className="setup-form" role="dialog" aria-label={t(shader?"安裝光影":"安裝模組")}><h2>{selected.title}</h2><label>{t("安裝至實例")}{instance ? <strong>{instance.label} · Minecraft {target} · {instance.loader}</strong> : <Select aria-label={t("安裝至實例")} value={dest} onValueChange={setDest} items={candidates.map(v=>({value:v.id,label:v.label}))}/>}</label><label>{t("相容版本")} <Select aria-label={t("相容版本")} value={release} onValueChange={setRelease} items={releases.map((r,i)=>({value:r.id,label:r.version_number+(i===0?" · "+t("最新相容版"):"")}))}/></label><p>{releaseStatus}</p><div><Button disabled={!release || writing || alreadyInstalled || !destination} onClick={()=>fetchMod(selected.project_id)}>{alreadyInstalled?"✓ "+t("已安裝"):writing?t("下載中…"):t("確認下載")}</Button> <Button disabled={writing} onClick={()=>setModInstall(false)}>{t("取消")}</Button></div></section></div>}
           <span role="status">{modStatus[target+"/"+selected.project_id]}</span>
-        </div>}/> : <section className="mod-browser"><h1>{shader?t("探索光影"):t("探索模組")}</h1>{instance && <Button onClick={()=>{setCat(shader?"mod":"shader");setPage(0);}}>切換至{shader?"模組":"光影"}</Button>}<div className="mod-tools">
-          <strong>{instance?.label}</strong>
-          <Button onClick={()=>setInstall(true)}>安裝 Fabric Loader</Button>
+        </div>}/> : <section className="mod-browser"><h1>{shader?t("探索光影"):t("探索模組")}</h1><div className="mod-tools">
+          <span className="catalog-source">Modrinth</span>
           <Button onClick={()=>setRefresh(n=>n+1)}>{t("重新整理")}</Button>
-          {!onlySaved && <Select aria-label={t("排序")} value={sort} onValueChange={v=>{setSort(v);setPage(0);}} items={[{value:"relevance",label:"最相關"},{value:"downloads",label:"下載最多"},{value:"updated",label:"最近更新"},{value:"newest",label:"最新發表"}]}/>}          <Button onClick={()=>setOnlySaved(!onlySaved)}>{onlySaved?"瀏覽全部":"我的收藏 ("+saved.length+")"}</Button>
-        </div><details><summary>實例中的模組（{files.length}）</summary>{files.map(f=><p key={f}>{f}</p>)}</details>
-        {install && <div className="install-shade"><section role="dialog" aria-label="安裝框架"><h2>安裝 Fabric Loader</h2><p>{instance?.label} · Minecraft {target}</p><p>下載相容的穩定版，並在這個實例啟動時使用。</p><p role="status">{framework}</p><Button disabled={installing} onClick={async()=>{setInstalling(true);setFramework("正在安裝…");try{setFramework("已安裝 Fabric Loader "+await window.lml!.installFabric(target,folder));}catch(e){setFramework(String(e));}finally{setInstalling(false);}}}>安裝</Button> <Button onClick={()=>setInstall(false)}>{t("關閉")}</Button></section></div>}
-        {!onlySaved && total>0 && <div className="mod-tools"><span>共 {total.toLocaleString()} 個模組 · 第 {page+1} / {Math.ceil(total/30)} 頁</span><Button disabled={!page} onClick={()=>setPage(page-1)}>{t("上一頁")}</Button><Button disabled={(page+1)*30>=total} onClick={()=>setPage(page+1)}>{t("下一頁")}</Button></div>}
-        <p role="status">{onlySaved ? (saved.length?"":"還沒有收藏模組") : catalogStatus}</p>
+          {!onlySaved && <Select aria-label={t("排序")} value={sort} onValueChange={v=>{setSort(v);setPage(0);}} items={[{value:"relevance",label:t("最相關")},{value:"downloads",label:t("下載最多")},{value:"updated",label:t("最近更新")},{value:"newest",label:t("最新發表")}]}/>}          <Button onClick={()=>setOnlySaved(!onlySaved)}>{onlySaved?t("瀏覽全部"):t("我的收藏")+" ("+saved.length+")"}</Button>
+        </div>
+        {!onlySaved && total>0 && <div className="mod-tools"><span>{total.toLocaleString()} {t("筆結果")} · {page+1} / {Math.ceil(total/30)}</span><Button disabled={!page} onClick={()=>setPage(page-1)}>{t("上一頁")}</Button><Button disabled={(page+1)*30>=total} onClick={()=>setPage(page+1)}>{t("下一頁")}</Button></div>}
+        <p role="status">{onlySaved ? (saved.length?"":t("還沒有收藏模組")) : catalogStatus}</p>
         <div className="mod-grid">{(onlySaved?saved.filter(m=>m.title.toLowerCase().includes(q)):hits).map(m=><button className="mod-tile" key={m.project_id} onClick={()=>setSelected(m)}>
-          {m.icon_url && <img src={m.icon_url} loading="lazy" alt=""/>}<small>{m.author}</small><h2>{m.title}</h2><p>{m.description}</p><footer>{formatCount(m.downloads)} 次下載　 ·　 查看介紹 ›</footer>
+          {m.icon_url && <img src={m.icon_url} loading="lazy" alt=""/>}<small>{m.author}</small><h2>{m.title}</h2><p>{m.description}</p><footer>{formatCount(m.downloads)} {t("次下載")} · {t("查看介紹")} ›</footer>
         </button>)}</div></section>      )}
 
       {cat !== "version" && cat !== "mod" && !shader && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(300px,1fr))", gap: 14 }}>
           {packList.map((p) => {
-            const kind = cat as Exclude<Cat, "version" | "mod">;
+            const kind = cat === "modpack" ? "modpacks" : cat === "resource" ? "resourcePacks" : "dataPacks";
             const task = state.tasks.find((t) => t.title.includes(p.name));
             return (
               <Card key={p.id} style={{ display: "flex", gap: 13 }}>

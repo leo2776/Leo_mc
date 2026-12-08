@@ -17,6 +17,8 @@ export interface LaunchAccount {
 declare global {
   interface Window {
     lml?: {
+      windowControl: (action: "minimize" | "toggle-maximize" | "close") => Promise<void>;
+      onWindowMaximized: (listener: (maximized: boolean) => void) => () => void;
       discoverInstances:()=>Promise<{id:string;version:string;loader:import("./data/types").Loader}[]>;
       lookupSkin:(name:string)=>Promise<{name:string;image:string}>;
       importSkin:()=>Promise<{name:string;image:string}|null>;

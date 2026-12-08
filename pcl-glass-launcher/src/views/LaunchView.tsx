@@ -1,9 +1,9 @@
 import { t } from "../locale";
 import { useEffect, useRef, useState } from "react";
-import { Button, Dialog, Glass, Progress, Select, Slider, Spinner } from "@glisse";
+import { Button, Progress, Select, Slider, Spinner } from "@glisse";
 import { actions, useLauncherStore } from "../data/store";
-import { Avatar, Card, SectionTitle } from "../components/ui";
-import { PlayIcon, ServerIcon, AlertIcon, DownloadIcon, CoffeeIcon } from "../icons";
+import { Avatar } from "../components/ui";
+import { PlayIcon, CubeIcon, DownloadIcon, CoffeeIcon } from "../icons";
 import {
   isDesktop, getJavaState, launchVersion, onLaunchLog, onLaunchExit, onDownloadProgress, onJavaProgress,
   type JavaState,
@@ -16,9 +16,9 @@ export function LaunchView({ onNavigate }: { onNavigate: (v: ViewKey) => void })
   const account = state.accounts.find((a) => a.selected) ?? state.accounts[0];
   const [versionId, setVersionId] = useState(installed[0]?.id ?? "");
   const [launching, setLaunching] = useState(false);
-  const [log, setLog] = useState<string[]>(["欢迎使用 Leo Minecraft Launcher，选择版本后点击启动。"]);
+  const [log, setLog] = useState<string[]>([]);
   const [java, setJava] = useState<JavaState | null>(null);
-  const [crashOpen, setCrashOpen] = useState(false);
+
   const logRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -81,116 +81,72 @@ export function LaunchView({ onNavigate }: { onNavigate: (v: ViewKey) => void })
       : "未检测到 Java，启动时将自动下载便携版";
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr", gap: 16, alignItems: "start" }}>
-      <Card style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-          <Avatar name={account?.username ?? "?"} hue={account?.hue ?? 0} size={64} />
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 20, fontWeight: 800 }}>{account?.username ?? "未登录"}</div>
-            <div style={{ fontSize: 13, opacity: 0.6 }}>
-              {account?.type === "microsoft" ? "微软正版账号" : "离线模式"}
-            </div>
-          </div>
-          <div style={{ marginLeft: "auto" }}>
-            <Button onClick={() => onNavigate("accounts")}>管理账号</Button>
-          </div>
-        </div>
+    <main className="play-page">
+      <header className="play-heading">
+        <h1>{t("遊玩 Minecraft")}</h1>
+        <button type="button" className="play-account" onClick={() => onNavigate("accounts")}>
+          <Avatar name={account?.username ?? "?"} hue={account?.hue ?? 0} size={32} />
+          <span>{account?.username ?? t("帳號")}<small>{t(account?.type === "microsoft" ? "Microsoft 帳號" : "離線模式")}</small></span>
+        </button>
+      </header>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          <label style={{ fontSize: 13, opacity: 0.65 }}>游戏版本</label>
-          <Select
-            aria-label="游戏版本"
-            value={versionId}
-            onValueChange={setVersionId}
-            items={installed.map((v) => ({ value: v.id, label: `${v.label}${v.isDefault ? " · 默认" : ""}` }))}
-          />
-        </div>
+      <div className="play-columns">
+        <div className="play-primary">
+          <section className="play-panel play-instance">
+            <span className="instance-icon"><CubeIcon width={25} height={25}/></span>
+            <div className="play-instance-copy"><h2>{version?.label ?? t("選擇實例")}</h2><p>{version?.loader === "vanilla" ? t("原版") : version?.loader}</p></div>
+            {installed.length > 0
+              ? <Select aria-label={t("選擇實例")} value={versionId} onValueChange={setVersionId}
+                  items={installed.map(v => ({value:v.id,label:v.label}))}/>
+              : <Button onClick={() => onNavigate("download")}>{t("下載遊戲")}</Button>}
+          </section>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, opacity: 0.65 }}>
-            <span>{t("内存分配")}</span>
-            <span style={{ fontWeight: 700, opacity: 1 }}>{state.settings.memoryMb} MB</span>
-          </div>
-          <label><input type="checkbox" checked={!!state.settings.autoMemory} onChange={e=>actions.updateSettings({autoMemory:e.target.checked})}/> 依可用記憶體自動分配</label>
-          {!state.settings.autoMemory && <Slider
-            aria-label={t("内存分配")}
-            min={512}
-            max={16384}
-            step={512}
-            value={state.settings.memoryMb}
-            onValueChange={(mb) => actions.updateSettings({ memoryMb: mb })}
-          />}
-        </div>
-
-        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, opacity: 0.7 }}>
-          <CoffeeIcon width={16} height={16} />
-          {javaLabel}
-          {java?.downloading && <Progress aria-label="Java 下载" value={java.progress} style={{ flex: 1 }} />}
-        </div>
-
-        <div style={{ display: "flex", gap: 10, marginTop: 4 }}>
-          <Button variant="filled" loading={launching} icon={<PlayIcon />} onClick={start} style={{ flex: 1, height: 48, fontSize: 16 }}>
-            {launching ? "正在启动…" : "启动游戏"}
+          <Button className="play-start" variant="filled" loading={launching} disabled={!version || !account} icon={<PlayIcon />} onClick={start}>
+            {t(launching ? "啟動工作進行中…" : "開始遊玩")}
           </Button>
-          <Button icon={<AlertIcon />} aria-label="崩溃分析" onClick={() => setCrashOpen(true)} />
+
+          <section className="play-panel play-log">
+            <div className="play-section-heading"><h2>{t("遊戲輸出")}</h2>
+              {log.length > 0 && <Button size="sm" onClick={() => navigator.clipboard.writeText(log.join("\n")).catch(console.warn)}>{t("複製")}</Button>}
+            </div>
+            <div ref={logRef} className="play-log-lines">
+              {log.length ? log.map((line, i) => <div key={i}>{line}</div>) : t("啟動後會在這裡顯示遊戲輸出。")}
+            </div>
+          </section>
         </div>
 
-        <div ref={logRef} style={{ maxHeight: 180, overflowY: "auto", borderRadius: 14, background: "rgb(0 0 0 / 0.28)", padding: 12, fontFamily: "ui-monospace, monospace", fontSize: 12.5, lineHeight: 1.7 }}>
-          {log.map((line, i) => (
-            <div key={i} style={{ opacity: line.startsWith("✕") ? 0.95 : 0.7 }}>{line}</div>
-          ))}
-        </div>
-      </Card>
+        <aside className="play-secondary">
+          <section className="play-panel">
+            <h2>{t("執行環境")}</h2>
+            <div className="play-java"><CoffeeIcon width={17} height={17}/><div>{t(javaLabel)}{java?.path && <small>{java.path}</small>}</div></div>
+            {java?.downloading && <Progress aria-label="Java" value={java.progress}/>}
+            <div className="play-memory">
+              <div className="play-section-heading"><span>{t("内存分配")}</span><strong>{state.settings.autoMemory ? t("自動") : state.settings.memoryMb+" MB"}</strong></div>
+              <label className="check-label"><input className="launcher-check" type="checkbox" checked={!!state.settings.autoMemory} onChange={e => actions.updateSettings({autoMemory:e.target.checked})}/> {t("依可用記憶體自動分配")}</label>
+              {!state.settings.autoMemory && <Slider aria-label={t("内存分配")} min={512} max={16384} step={512}
+                value={state.settings.memoryMb} onValueChange={memoryMb => actions.updateSettings({memoryMb})}/>}
+            </div>
+          </section>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-        <Card>
-          <SectionTitle title="下载任务" sub={`${state.tasks.filter((t) => t.done).length} 已完成 / 共 ${state.tasks.length}`}
-            action={state.tasks.some((t) => t.done) ? <Button size="sm" onClick={actions.clearFinishedTasks}>清理</Button> : undefined} />
-          {state.tasks.length === 0 && <div style={{ fontSize: 13, opacity: 0.55, padding: 8 }}>暂无任务，去下载页面获取版本与模组。</div>}
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            {state.tasks.map((t) => (
-              <div key={t.id} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                    {t.done ? <DownloadIcon width={14} height={14} /> : <Spinner size="sm" aria-label="下载中" />}
-                    {t.title}
-                  </span>
-                  <span style={{ opacity: 0.6 }}>{t.done ? "完成" : `${Math.round(t.progress * 100)}%`}</span>
+          <section className="play-panel play-downloads">
+            <div className="play-section-heading">
+              <h2>{t("下載紀錄")}</h2>
+              {state.tasks.some(task => task.done) && <Button size="sm" onClick={actions.clearFinishedTasks}>{t("清除已完成")}</Button>}
+            </div>
+            {state.tasks.length === 0 && <p>{t("目前沒有下載紀錄。")}</p>}
+            {state.tasks.map(task => (
+              <div className="play-task" key={task.id}>
+                <div className="play-task-line">
+                  {task.done ? <DownloadIcon width={15} height={15}/> : <Spinner size="sm" aria-label={t("下載中…")}/>}
+                  <span>{task.title}</span>
+                  <small>{task.done ? t("已完成") : Math.round(task.progress * 100)+"%"}</small>
                 </div>
-                <Progress aria-label={t.title} value={t.progress} />
+                {!task.done && <Progress aria-label={task.title} value={task.progress}/>}
               </div>
             ))}
-          </div>
-        </Card>
-
-        <Card>
-          <SectionTitle title="快捷服务器" sub={`${state.servers.length} 台`}
-            action={<Button size="sm" onClick={() => onNavigate("servers")}>管理</Button>} />
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            {state.servers.slice(0, 3).map((s) => (
-              <div key={s.id} style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <ServerIcon width={18} height={18} />
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 14, fontWeight: 600 }}>{s.name}</div>
-                  <div style={{ fontSize: 12, opacity: 0.55 }}>{s.address}</div>
-                </div>
-                <div style={{ marginLeft: "auto", fontSize: 12, opacity: 0.6 }}>{s.ping} ms</div>
-              </div>
-            ))}
-          </div>
-        </Card>
+          </section>
+        </aside>
       </div>
-
-      <Dialog
-        open={crashOpen}
-        onOpenChange={setCrashOpen}
-        title="崩溃分析"
-        description="若游戏退出异常，上方日志面板会记录进程输出，可复制供社区排查。"
-        actions={<><Button onClick={() => setCrashOpen(false)}>关闭</Button><Button variant="filled" onClick={() => setCrashOpen(false)}>复制日志</Button></>}
-      />
-    </div>
+    </main>
   );
 }
-
-
-

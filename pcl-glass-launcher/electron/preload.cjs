@@ -1,6 +1,12 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("lml", {
+  windowControl: action => ipcRenderer.invoke("window:control", action),
+  onWindowMaximized: listener => {
+    const handler = (_event, value) => listener(value);
+    ipcRenderer.on("window:maximized", handler);
+    return () => ipcRenderer.removeListener("window:maximized", handler);
+  },
   discoverInstances:()=>ipcRenderer.invoke("instances:discover"),
   lookupSkin:name=>ipcRenderer.invoke("skin:lookup",name),
   importSkin:()=>ipcRenderer.invoke("skin:import"),

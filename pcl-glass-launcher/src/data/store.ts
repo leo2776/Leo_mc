@@ -4,17 +4,33 @@ import type { AppState, Loader, ModEntry, PackItem, Settings } from "./types";
 
 const STORAGE_KEY = "lml-launcher-v1";
 
+const obsoletePackKinds: Record<string, PackKind> = {
+  modpack: "modpacks",
+  resource: "resourcePacks",
+  shader: "shaders",
+  data: "dataPacks",
+};
+
 function load(): AppState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return { ...seedState(), ...(JSON.parse(raw) as AppState) };
+    if (raw) {
+      const saved = { ...seedState(), ...(JSON.parse(raw) as AppState) };
+      saved.tasks = saved.tasks.map(task => {
+        if (!task.title.startsWith("下载undefined ")) return task;
+        const kind = obsoletePackKinds[task.kind] ?? task.kind;
+        const label = kind in packCollections ? labelFor(kind as PackKind) : "資源";
+        return { ...task, kind, title: task.title.replace("下载undefined ", "下載"+label+" ") };
+      });
+      return saved;
+    }
   } catch {
     /* ignore */
   }
   return seedState();
 }
 
-let state: AppState = load();
+
 const listeners = new Set<() => void>();
 
 function persist() {
@@ -60,6 +76,8 @@ const packCollections: Record<PackKind, (s: AppState) => PackItem[]> = {
 };
 
 /** 模拟下载：推进进度，完成后把对应条目标记为已安装。 */
+let state: AppState = load();
+
 function simulateDownload(taskId: string, title: string, kind: PackKind | "version" | "mod", itemId: string, onDone?: () => void) {
   const timer = setInterval(() => {
     const current = state.tasks.find((t) => t.id === taskId);
@@ -185,7 +203,7 @@ export const actions = {
     if (item.installed) return;
     const taskId = `task-${Date.now()}-${item.id}`;
     update((d) => {
-      d.tasks.unshift({ id: taskId, title: `下载${labelFor(kind)} ${item.name}`, kind, progress: 0, done: false });
+      d.tasks.unshift({ id: taskId, title: `下載${labelFor(kind)} ${item.name}`, kind, progress: 0, done: false });
     });
     simulateDownload(taskId, item.name, kind, item.id);
   },
@@ -230,9 +248,9 @@ export const actions = {
 function labelFor(kind: PackKind): string {
   switch (kind) {
     case "modpacks": return "整合包";
-    case "resourcePacks": return "资源包";
+    case "resourcePacks": return "資源包";
     case "shaders": return "光影包";
-    case "dataPacks": return "数据包";
+    case "dataPacks": return "資料包";
   }
 }
 

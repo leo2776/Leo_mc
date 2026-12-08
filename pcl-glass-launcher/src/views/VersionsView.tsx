@@ -15,7 +15,7 @@ const LOADERS: { value: Loader; label: string }[] = [
   { value: "neoforge", label: "NeoForge" },
 ];
 
-export function VersionsView() {
+export function VersionsView({openDownloads}:{openDownloads:()=>void}) {
   const state = useLauncherStore();
   const [renameTarget, setRenameTarget] = useState<GameVersion | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -25,7 +25,7 @@ export function VersionsView() {
   const [importLoader, setImportLoader] = useState<Loader>("vanilla");
 
   const [instance,setInstance]=useState<GameVersion|null>(null);
-  if(instance) return <><Button onClick={()=>setInstance(null)}>‹ 實例管理</Button><DownloadView key={instance.id} instance={instance}/></>;
+  if(instance) return <DownloadView key={instance.id} instance={instance} openDownloads={openDownloads} back={()=>setInstance(null)}/>;
   const openRename = (v: GameVersion) => {
     setRenameTarget(v);
     setRenameValue(v.label);
@@ -35,13 +35,13 @@ export function VersionsView() {
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <Card>
         <SectionTitle
-          title={`已安装版本 · ${state.versions.filter((v) => v.installed).length}`}
-          sub="各版本独立存档与模组目录，互不干扰"
+          title={`${t("已安裝實例")} · ${state.versions.filter((v) => v.installed).length}`}
+          sub={t("選擇一個實例來管理模組與光影。")}
           action={<Button icon={<PlusIcon />} onClick={() => setImportOpen(true)}>{t("导入版本")}</Button>}
         />
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {state.versions.filter((v) => v.installed).map((v) => (
-            <div key={v.id} style={{ display: "flex", alignItems: "center", gap: 14, borderRadius: 16, background: "rgb(255 255 255 / 0.06)", padding: "12px 14px" }}>
+            <div key={v.id} className="instance-row">
               <CubeIcon width={22} height={22} />
               <div style={{ minWidth: 0, flex: 1 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 700 }}>
@@ -49,14 +49,14 @@ export function VersionsView() {
                   {v.isDefault && <span style={{ display: "inline-flex", alignItems: "center", gap: 3, fontSize: 11, color: "hsl(140 70% 60%)" }}><CheckIcon width={13} height={13} />{t("默认")}</span>}
                 </div>
                 <div style={{ fontSize: 12, opacity: 0.55 }}>
-                  {loaderLabel(v.loader)} · {v.sizeMb} MB · 上次游玩 {v.lastPlayed ?? "—"}
+                  {loaderLabel(v.loader)} · {v.sizeMb} MB · {t("上次遊玩")} {v.lastPlayed ?? "—"}
                 </div>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, opacity: 0.7 }}>
-                隔离
+                {t("隔離")}
                 <Switch aria-label={`版本隔离 ${v.label}`} checked={v.isolated} onCheckedChange={() => actions.toggleIsolation(v.id)} />
               </div>
-              <Button onClick={()=>setInstance(v)}>{t("模組與框架")}</Button>
+              <Button onClick={()=>setInstance(v)}>{t("管理實例")}</Button>
               {!v.isDefault && <Button size="sm" onClick={() => actions.selectVersion(v.id)}>{t("设为默认")}</Button>}
               <Button size="sm" icon={<PencilIcon />} aria-label="重命名" onClick={() => openRename(v)} />
               <Button size="sm" destructive icon={<TrashIcon />} aria-label="删除" onClick={() => setDeleteTarget(v)} />

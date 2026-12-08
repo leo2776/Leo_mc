@@ -62,7 +62,7 @@ export interface ServerEntry {
 export interface DownloadTask {
   id: string;
   title: string;
-  kind: "version" | "mod" | "pack" | "resource" | "shader" | "data";
+  kind: "version" | "mod" | "pack" | "modpack" | "resource" | "shader" | "data" | "modpacks" | "resourcePacks" | "shaders" | "dataPacks";
   progress: number; // 0..1
   done: boolean;
 }
