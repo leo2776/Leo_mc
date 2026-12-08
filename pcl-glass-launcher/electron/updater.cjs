@@ -3,6 +3,7 @@ const path = require("node:path");
 const { createHash, randomUUID } = require("node:crypto");
 const { Transform, Readable } = require("node:stream");
 const { pipeline } = require("node:stream/promises");
+const { setTimeout: delay } = require("node:timers/promises");
 
 const releaseRoot = "https://github.com/leo2776/Leo_mc/releases/download/";
 const metadataUrl = "https://api.github.com/repos/leo2776/Leo_mc/releases/latest";
@@ -24,6 +25,66 @@ function selectAsset(release, currentVersion) {
   if (!asset || asset.state !== "uploaded" || !/^sha256:[a-f0-9]{64}$/.test(asset.digest ?? "") ||
       !Number.isSafeInteger(asset.size) || asset.size < 1 || asset.size > 1024 ** 3) return null;
   return { version, name, url, size: asset.size, digest: asset.digest.slice(7) };
+}
+
+async function downloadAsset(asset, temporary, send) {
+  let lastProgress = -1;
+  const progress = bytes => {
+    const percent = Math.min(99, Math.floor(bytes / asset.size * 100));
+    if (percent !== lastProgress) {
+      lastProgress = percent;
+      send(percent);
+    }
+  };
+
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const partial = await fs.promises.stat(temporary).catch(error => {
+        if (error.code !== "ENOENT") throw error;
+        return null;
+      });
+      let bytes = partial?.size ?? 0;
+      if (bytes < asset.size) {
+        const response = await fetch(asset.url, {
+          headers: bytes ? { Range: "bytes=" + bytes + "-" } : {},
+          signal: AbortSignal.timeout(600000),
+        });
+        const url = new URL(response.url);
+        if (url.protocol !== "https:" || !["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"].includes(url.hostname)) {
+          await response.body?.cancel();
+          throw Error("更新來源不符");
+        }
+        const resume = bytes > 0 && response.status === 206 &&
+          response.headers.get("content-range") === ("bytes " + bytes + "-" + (asset.size - 1) + "/" + asset.size);
+        if (!(response.body && (response.status === 200 || resume))) {
+          await response.body?.cancel();
+          throw Object.assign(Error("GitHub HTTP " + response.status), {
+            retry: response.status >= 500 || [206, 408, 416, 429].includes(response.status),
+            reset: [206, 416].includes(response.status),
+          });
+        }
+        if (!resume) bytes = 0;
+        progress(bytes);
+        const meter = new Transform({
+          transform(chunk, _encoding, next) {
+            bytes += chunk.length;
+            if (bytes > asset.size) return next(Error("更新檔大小不符"));
+            progress(bytes);
+            next(null, chunk);
+          },
+        });
+        await pipeline(Readable.fromWeb(response.body), meter, fs.createWriteStream(temporary, { flags: resume ? "a" : "w" }));
+      }
+      if (bytes < asset.size) throw Object.assign(Error("下載未完成"), { retry: true });
+      if (bytes !== asset.size || await sha256(temporary) !== asset.digest) throw Error("更新檔驗證失敗");
+      return;
+    } catch (error) {
+      if (!error.retry && !(error instanceof TypeError) && !["TimeoutError", "AbortError"].includes(error.name)) throw error;
+      if (attempt === 3) throw Error("更新下載中斷，請重試。", { cause: error });
+      if (error.reset) await fs.promises.rm(temporary, { force: true });
+      await delay(750 * (attempt + 1));
+    }
+  }
 }
 
 function createUpdater({ app, shell, portableExe, send }) {
@@ -52,32 +113,15 @@ function createUpdater({ app, shell, portableExe, send }) {
     if (fs.existsSync(target)) target = path.join(folder, "LeoLauncher-" + asset.version + "-" + asset.digest.slice(0, 12) + "-win-x64.exe");
     const temporary = path.join(folder, ".leo-update-" + randomUUID() + ".part");
     try {
+      if (fs.existsSync(target) && await sha256(target) !== asset.digest) {
+        target = path.join(folder, "LeoLauncher-" + asset.version + "-" + randomUUID() + "-win-x64.exe");
+      }
       if (!fs.existsSync(target)) {
-        const response = await fetch(asset.url, { signal: AbortSignal.timeout(600000) });
-        if (!response.ok || !response.body || !["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"].includes(new URL(response.url).hostname)) {
-          throw Error("GitHub 下載失敗");
-        }
-        let bytes = 0;
-        let lastProgress = -1;
-        const hash = createHash("sha256");
-        const meter = new Transform({
-          transform(chunk, _encoding, next) {
-            bytes += chunk.length;
-            if (bytes > asset.size) return next(Error("更新檔大小不符"));
-            hash.update(chunk);
-            const progress = Math.floor(bytes / asset.size * 100);
-            if (progress !== lastProgress) {
-              lastProgress = progress;
-              send(progress);
-            }
-            next(null, chunk);
-          },
-        });
-        await pipeline(Readable.fromWeb(response.body), meter, fs.createWriteStream(temporary, { flags: "wx" }));
-        if (bytes !== asset.size || hash.digest("hex") !== asset.digest) throw Error("更新檔驗證失敗");
-        await fs.promises.link(temporary, target);
+        await downloadAsset(asset, temporary, send);
+        await fs.promises.rename(temporary, target);
       }
       if (await sha256(target) !== asset.digest) throw Error("更新檔驗證失敗");
+      send(100);
       prepared = { target, digest: asset.digest };
     } finally {
       downloading = false;

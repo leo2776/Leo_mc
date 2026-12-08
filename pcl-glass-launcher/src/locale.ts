@@ -234,6 +234,7 @@ const messages: Record<string, [traditional: string, english: string, japanese: 
   "感謝名單": ["感謝名單", "Credits", "クレジット"],
   "專案作者": ["專案作者", "Project creator", "プロジェクト作者"],
   "提供建議、找出 Bug": ["提供建議、找出 Bug", "Suggestions and bug reports", "提案・バグ報告"],
+  "更新未完成。請重試，或從 GitHub 下載。": ["更新未完成。請重試，或從 GitHub 下載。", "The update did not finish. Try again or download it from GitHub.", "更新が完了しませんでした。再試行するか、GitHub からダウンロードしてください。"],
 };
 export function t(text: string) {
   return messages[text]?.[locale === "en" ? 1 : locale === "ja" ? 2 : 0] ?? text;
