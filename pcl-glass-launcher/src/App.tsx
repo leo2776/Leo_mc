@@ -92,7 +92,7 @@ export default function App() {
       </div>
 
       {controls}
-      <div className={desktop?"launcher-layout has-window-controls":"launcher-layout"} style={{ position: "relative", display: "flex", height: "100%", padding: 16, gap: 16 }}>
+      <div className={desktop?"launcher-layout has-window-controls":"launcher-layout"}>
         <Glass variant="regular" className="launcher-sidebar" style={{ width: compactSidebar?64:216, borderRadius: 23, padding: 14, display: "flex", flexDirection: "column", gap: 6 }}>
           <div className="launcher-identity">
             <span className="launcher-mark" aria-hidden="true"><CubeIcon width={22} height={22} /></span>
@@ -127,9 +127,8 @@ export default function App() {
           </div>
         </Glass>
 
-        <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
-
-          <div style={{ flex: 1, minHeight: 0, overflowY: "auto", paddingRight: 4 }}>
+        <div className="launcher-content">
+          <div className="launcher-scroll">
             <div className="view-root">
               {view === "home" && <HomeView onNavigate={setView} />}
               {view === "launch" && <LaunchView onNavigate={setView} />}
