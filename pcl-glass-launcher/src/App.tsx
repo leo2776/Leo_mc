@@ -19,7 +19,7 @@ import { ModsView } from "./views/ModsView";
 import { AccountsView } from "./views/AccountsView";
 import { ServersView } from "./views/ServersView";
 import { SyncView } from "./views/SyncView";
-import { ToolboxView } from "./views/ToolboxView";
+import { ToolboxView, type ToolboxEffect } from "./views/ToolboxView";
 import { UpdatePanel } from "./components/UpdatePanel";
 import { SettingsView } from "./views/SettingsView";
 
@@ -56,6 +56,7 @@ export default function App() {
     </div>
   </div>;
   const [wizardDone, setWizardDone] = useState(() => localStorage.getItem("lml-wizard-v1") === "1");
+  const [toolboxEffect, setToolboxEffect] = useState<ToolboxEffect | null>(null);
   const [view, setView] = useState<ViewKey>("home");
   const state = useLauncherStore();
   const locale=useLocale();
@@ -83,7 +84,7 @@ export default function App() {
   if (!wizardDone) return <><WizardView onDone={() => setWizardDone(true)} />{controls}</>;
 
   return (
-    <div className={"launcher-shell"+(compactSidebar?" compact-sidebar":"")}>
+    <div className={"launcher-shell"+(compactSidebar?" compact-sidebar":"")} data-toolbox-effect={toolboxEffect ?? undefined}>
       <div data-glisse-backdrop="" style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
         <div style={{ position: "absolute", width: 520, height: 520, borderRadius: "50%", background: "radial-gradient(circle, rgb(64 120 255 / 0.45), transparent 65%)", top: -160, left: -120 }} />
         <div style={{ position: "absolute", width: 460, height: 460, borderRadius: "50%", background: "radial-gradient(circle, rgb(255 90 160 / 0.35), transparent 65%)", bottom: -140, right: -100 }} />
@@ -139,7 +140,7 @@ export default function App() {
               {view === "accounts" && <AccountsView />}
               {view === "servers" && <ServersView />}
               {view === "sync" && <SyncView />}
-              {view === "toolbox" && <ToolboxView />}
+              {view === "toolbox" && <ToolboxView onPrank={setToolboxEffect} />}
               <div hidden={view !== "settings"}><UpdatePanel /></div>
               {view === "settings" && <SettingsView />}
             </div>

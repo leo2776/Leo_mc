@@ -298,14 +298,16 @@ body {
 .play-task-line small {margin-inline-start:auto;white-space:nowrap;opacity:.82}
 @media (max-width: 1120px) {.play-columns {grid-template-columns:1fr}}
 
-/* Transform the toolbox itself so the scale change reads across the full page. */
-.toolbox-page {transform-origin:50% 35%}
-.toolbox-page[data-prank="shrink"] {animation:toolbox-shrink 1.25s ease-in-out}
-.toolbox-page[data-prank="grow"] {animation:toolbox-grow 1.25s ease-in-out}
-.toolbox-page[data-prank="elastic"] {animation:toolbox-elastic 1.55s ease-in-out}
-@keyframes toolbox-shrink {38%{transform:scale(.32)}70%{transform:scale(1.07)}}
-@keyframes toolbox-grow {38%{transform:scale(1.54)}70%{transform:scale(.93)}}
-@keyframes toolbox-elastic {24%{transform:scale(.55,1.24)}50%{transform:scale(1.34,.63)}74%{transform:scale(.9,1.1)}}
-@media (prefers-reduced-motion:reduce) {.toolbox-page[data-prank] {animation-duration:.01ms}}
+/* The prank lives on the launcher shell until this renderer session ends. */
+.launcher-layout {transform-origin:50% 38%;transition:transform .55s cubic-bezier(.2,.75,.24,1)}
+.launcher-shell[data-toolbox-effect="shrink"] .launcher-layout {transform:scale(.64)}
+.launcher-shell[data-toolbox-effect="grow"] .launcher-layout {transform:scale(1.16)}
+.launcher-shell[data-toolbox-effect="color"] {background:linear-gradient(135deg,#3c6597,#29596d 55%,#71396d)}
+.launcher-shell[data-toolbox-effect="color"] > [data-glisse-backdrop] {animation:toolbox-colors 9s linear infinite}
+@keyframes toolbox-colors {to{filter:hue-rotate(360deg)}}
+@media (prefers-reduced-motion:reduce) {
+  .launcher-layout {transition:none}
+  .launcher-shell[data-toolbox-effect="color"] > [data-glisse-backdrop] {animation:none}
+}
 .update-panel {display:grid;gap:8px}
 .update-actions {display:flex;gap:8px;flex-wrap:wrap}

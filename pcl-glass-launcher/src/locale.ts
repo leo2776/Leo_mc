@@ -215,7 +215,7 @@ const messages: Record<string, [traditional: string, english: string, japanese: 
   "查看今日人品": ["查看今日人品", "Check today's luck", "今日の運勢を見る"],
   "千萬別點": ["千萬別點", "Don't click", "押さないで"],
   "最後警告": ["最後警告", "Final warning", "最後の警告"],
-  "按下確定後，百寶箱的畫面會突然變大或變小。": ["按下確定後，百寶箱的畫面會突然變大或變小。", "Confirm to make the toolbox suddenly grow or shrink.", "確認するとツールボックスが突然拡大または縮小します。"],
+  "因為按下這個按鈕而遇到的怪事，恕不受理。確定要繼續嗎？": ["因為按下這個按鈕而遇到的怪事，恕不受理。確定要繼續嗎？", "We don’t take reports about what happens after pressing this button. Continue?", "このボタンを押した後に起こることはサポート対象外です。続けますか？"],
   "啟動器更新": ["啟動器更新", "Launcher updates", "ランチャーの更新"],
   "正在檢查更新…": ["正在檢查更新…", "Checking for updates…", "更新を確認中…"],
   "更新已驗證": ["更新已驗證", "Update verified", "更新の検証が完了しました"],
