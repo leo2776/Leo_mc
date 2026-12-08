@@ -81,7 +81,7 @@ export function ToolboxView({ onPrank }: { onPrank: (effect: ToolboxEffect) => v
     </div>
     {logoVisible && createPortal(
       <div className="toolbox-random-logo">
-        <Button onClick={clickLogo}><span key={logoClicks} className={logoClicks ? "toolbox-logo-tap" : undefined}>PCL</span></Button>
+        <Button onClick={clickLogo}><span key={logoClicks} className={logoClicks ? "toolbox-logo-tap" : undefined}>LML</span></Button>
         <span role="status">{logoClicks === 5 ? t("你還在點啊？") : logoClicks === 25 ? t("還有一點路。") : logoClicks === 50 ? t("快到了。") : ""}</span>
       </div>, document.body,
     )}
