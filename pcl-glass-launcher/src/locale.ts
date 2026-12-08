@@ -230,8 +230,10 @@ const messages: Record<string, [traditional: string, english: string, japanese: 
   "快到了。": ["快到了。", "Almost there.", "あと少し。"],
   "混亂黃": ["混亂黃", "Chaos Yellow", "カオスイエロー"],
   "模擬藍屏": ["模擬藍屏", "Simulated blue screen", "模擬ブルースクリーン"],
-  "這是啟動器裡的彩蛋。": ["這是啟動器裡的彩蛋。", "This is a launcher easter egg.", "ランチャーのおまけです。"],
   "初代彩蛋參考": ["初代彩蛋參考", "Original easter egg reference", "初代版の参考資料"],
+  "啟動器遇到了一點小狀況。": ["啟動器遇到了一點小狀況。", "The launcher ran into a little problem.", "ランチャーに小さな問題が発生しました。"],
+  "正在整理提示訊息…": ["正在整理提示訊息…", "Collecting the notifications…", "通知を整理しています…"],
+  "離開模擬": ["離開模擬", "Exit simulation", "シミュレーションを終了"],
 };
 export function t(text: string) {
   return messages[text]?.[locale === "en" ? 1 : locale === "ja" ? 2 : 0] ?? text;

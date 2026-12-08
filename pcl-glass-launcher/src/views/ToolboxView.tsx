@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Dialog } from "@glisse";
 import { t, useLocale } from "../locale";
 
@@ -18,6 +18,24 @@ export function ToolboxView({ onPrank }: { onPrank: (effect: ToolboxEffect) => v
   const [logoClicks, setLogoClicks] = useState(0);
   const [yellowUnlocked, setYellowUnlocked] = useState(() => localStorage.getItem("leo.toolbox.yellow") === "1");
   const [blueScreen, setBlueScreen] = useState(false);
+  const [blueProgress, setBlueProgress] = useState(0);
+  const blueDialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    if (!blueScreen) return;
+    const dialog = blueDialog.current!;
+    const started = performance.now();
+    dialog.showModal();
+    const timer = window.setInterval(() => {
+      const elapsed = performance.now() - started;
+      setBlueProgress(Math.min(100, Math.floor(elapsed / 55)));
+      if (elapsed >= 7800) setBlueScreen(false);
+    }, 100);
+    return () => {
+      window.clearInterval(timer);
+      dialog.close();
+    };
+  }, [blueScreen]);
 
   function clickLogo() {
     const clicks = logoClicks + 1;
@@ -48,15 +66,20 @@ export function ToolboxView({ onPrank }: { onPrank: (effect: ToolboxEffect) => v
         <Button onClick={clickLogo}><span key={logoClicks} className={logoClicks ? "toolbox-logo-tap" : undefined}>PCL</span></Button>
         <span role="status">{logoClicks === 5 ? t("你還在點啊？") : logoClicks === 25 ? t("還有一點路。") : logoClicks === 50 ? t("快到了。") : ""}</span>
         {yellowUnlocked && <Button onClick={() => onPrank("yellow")}>{t("混亂黃")}</Button>}
-        <Button onClick={() => setBlueScreen(true)}>{t("模擬藍屏")}</Button>
+        <Button onClick={() => { setBlueProgress(0); setBlueScreen(true); }}>{t("模擬藍屏")}</Button>
       </section>
     </div>
     <footer className="toolbox-credit">{t("初代彩蛋參考")} <a href="https://github.com/LTCatt/PCL1/tree/27e55fe" target="_blank" rel="noreferrer">PCL1 · LTCatt</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a></footer>
-    <Dialog open={blueScreen} onOpenChange={setBlueScreen} className="toolbox-blue-screen"
-      title={t("模擬藍屏")} description={t("這是啟動器裡的彩蛋。")}
-      actions={<Button onClick={() => setBlueScreen(false)}>{t("關閉")}</Button>}>
-      <div className="toolbox-blue-meter" aria-hidden="true"><span /></div>
-    </Dialog>
+    <dialog ref={blueDialog} className="toolbox-blue-screen" aria-label={t("模擬藍屏")}
+      onCancel={event => { event.preventDefault(); setBlueScreen(false); }}>
+      <div className="toolbox-blue-content">
+        <div className="toolbox-blue-face" aria-hidden="true">:(</div>
+        <h2>{t("啟動器遇到了一點小狀況。")}</h2>
+        <p>{t("正在整理提示訊息…")} {blueProgress}%</p>
+        <code>LEO_LAUNCHER_HINTS_OVERFLOW</code>
+      </div>
+      <button type="button" className="toolbox-blue-exit" onClick={() => setBlueScreen(false)}>{t("離開模擬")} · Esc</button>
+    </dialog>
     <Dialog open={prank} onOpenChange={setPrank}
       title={t("最後警告")}
       actions={<>
