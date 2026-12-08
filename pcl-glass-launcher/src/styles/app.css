@@ -329,3 +329,10 @@ body {
 .toolbox-blue-exit {position:absolute;right:20px;bottom:20px;padding:8px 12px;color:white;background:#ffffff20;border:1px solid #ffffff73;border-radius:7px;font:inherit;cursor:pointer}
 @keyframes toolbox-blue-appear {from{opacity:0}}
 @media (prefers-reduced-motion:reduce) {.toolbox-logo-tap,.toolbox-blue-screen[open] {animation:none}}
+
+.launcher-credits-title {margin:0 0 10px;font-size:17px}
+.launcher-credits {margin:0}
+.launcher-credits div {display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 14px;padding:10px 0}
+.launcher-credits div + div {border-top:1px solid var(--panel-edge)}
+.launcher-credits dt {font-weight:650}
+.launcher-credits dd {margin:0;font-size:13px;opacity:.8}

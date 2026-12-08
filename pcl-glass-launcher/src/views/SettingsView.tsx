@@ -88,6 +88,16 @@ export function SettingsView() {
         </Glass>
       </Card>
 
+      <Card>
+        <section aria-labelledby="launcher-credits">
+          <h2 id="launcher-credits" className="launcher-credits-title">{t("感謝名單")}</h2>
+          <dl className="launcher-credits">
+            <div><dt>leo2776</dt><dd>{t("專案作者")}</dd></div>
+            <div><dt>YT末影</dt><dd>{t("提供建議、找出 Bug")}</dd></div>
+          </dl>
+        </section>
+      </Card>
+
       <Dialog open={resetOpen} onOpenChange={setResetOpen} title="恢复默认设置？" description="外观、内存、下载源与窗口配置将回到初始状态，已安装的版本、模组与账号不受影响。"
         actions={<>
           <Button onClick={() => setResetOpen(false)}>{t("取消")}</Button>

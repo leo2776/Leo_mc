@@ -231,6 +231,9 @@ const messages: Record<string, [traditional: string, english: string, japanese: 
   "啟動器遇到了一點小狀況。": ["啟動器遇到了一點小狀況。", "The launcher ran into a little problem.", "ランチャーに小さな問題が発生しました。"],
   "正在整理提示訊息…": ["正在整理提示訊息…", "Collecting the notifications…", "通知を整理しています…"],
   "離開模擬": ["離開模擬", "Exit simulation", "シミュレーションを終了"],
+  "感謝名單": ["感謝名單", "Credits", "クレジット"],
+  "專案作者": ["專案作者", "Project creator", "プロジェクト作者"],
+  "提供建議、找出 Bug": ["提供建議、找出 Bug", "Suggestions and bug reports", "提案・バグ報告"],
 };
 export function t(text: string) {
   return messages[text]?.[locale === "en" ? 1 : locale === "ja" ? 2 : 0] ?? text;
