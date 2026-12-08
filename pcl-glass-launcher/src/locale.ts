@@ -215,7 +215,6 @@ const messages: Record<string, [traditional: string, english: string, japanese: 
   "查看今日人品": ["查看今日人品", "Check today's luck", "今日の運勢を見る"],
   "千萬別點": ["千萬別點", "Don't click", "押さないで"],
   "最後警告": ["最後警告", "Final warning", "最後の警告"],
-  "因為按下這個按鈕而遇到的怪事，恕不受理。確定要繼續嗎？": ["因為按下這個按鈕而遇到的怪事，恕不受理。確定要繼續嗎？", "We don’t take reports about what happens after pressing this button. Continue?", "このボタンを押した後に起こることはサポート対象外です。続けますか？"],
   "啟動器更新": ["啟動器更新", "Launcher updates", "ランチャーの更新"],
   "正在檢查更新…": ["正在檢查更新…", "Checking for updates…", "更新を確認中…"],
   "更新已驗證": ["更新已驗證", "Update verified", "更新の検証が完了しました"],
@@ -225,6 +224,14 @@ const messages: Record<string, [traditional: string, english: string, japanese: 
   "重新啟動以更新": ["重新啟動以更新", "Restart to update", "再起動して更新"],
   "檢查更新": ["檢查更新", "Check for updates", "更新を確認"],
   "下載更新": ["下載更新", "Download update", "更新をダウンロード"],
+  "初代 PCL 彩蛋": ["初代 PCL 彩蛋", "Original PCL easter eggs", "初代 PCL のイースターエッグ"],
+  "你還在點啊？": ["你還在點啊？", "Still clicking?", "まだ押しているの？"],
+  "還有一點路。": ["還有一點路。", "Keep going.", "もう少し。"],
+  "快到了。": ["快到了。", "Almost there.", "あと少し。"],
+  "混亂黃": ["混亂黃", "Chaos Yellow", "カオスイエロー"],
+  "模擬藍屏": ["模擬藍屏", "Simulated blue screen", "模擬ブルースクリーン"],
+  "這是啟動器裡的彩蛋。": ["這是啟動器裡的彩蛋。", "This is a launcher easter egg.", "ランチャーのおまけです。"],
+  "初代彩蛋參考": ["初代彩蛋參考", "Original easter egg reference", "初代版の参考資料"],
 };
 export function t(text: string) {
   return messages[text]?.[locale === "en" ? 1 : locale === "ja" ? 2 : 0] ?? text;

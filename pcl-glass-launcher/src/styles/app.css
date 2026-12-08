@@ -311,3 +311,14 @@ body {
 }
 .update-panel {display:grid;gap:8px}
 .update-actions {display:flex;gap:8px;flex-wrap:wrap}
+
+:root .launcher-shell[data-toolbox-effect="yellow"] {background:linear-gradient(145deg,#806221,#9f7928 60%,#684b32)}
+.toolbox-credit {margin-top:18px;font-size:12px}
+.toolbox-credit a {color:inherit}
+.toolbox-logo-tap {display:inline-block;animation:toolbox-logo-tap .17s ease-out}
+@keyframes toolbox-logo-tap {40%{transform:translate(3px,-2px) rotate(7deg)}}
+.toolbox-blue-screen .lg-dialog-card {background:#1859a0;color:white}
+.toolbox-blue-meter {height:5px;margin-top:16px;border-radius:5px;overflow:hidden;background:#7faee0}
+.toolbox-blue-meter span {display:block;width:100%;height:100%;background:white;transform-origin:left;animation:toolbox-blue-progress 2.5s linear both}
+@keyframes toolbox-blue-progress {from{transform:scaleX(0)}}
+@media (prefers-reduced-motion:reduce) {.toolbox-logo-tap,.toolbox-blue-meter span {animation:none}}
