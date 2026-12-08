@@ -82,7 +82,16 @@ function serveLauncher(request) {
   return new Response(fs.readFileSync(file),{headers:{"Content-Type":MIME[path.extname(file)]||"application/octet-stream"}});
 }let win = null;
 
+const updater = require("./updater.cjs").createUpdater({
+  app, shell,
+  portableExe: process.env.PORTABLE_EXECUTABLE_FILE,
+  send: progress => { if (win && !win.isDestroyed()) win.webContents.send("update:progress", progress); },
+});
+
 function registerIpc() {
+  ipcMain.handle("update:check", updater.check);
+  ipcMain.handle("update:download", updater.download);
+  ipcMain.handle("update:restart", updater.restart);
   ipcMain.handle("window:control", (event, action) => {
     const window = BrowserWindow.fromWebContents(event.sender);
     if (window !== win || !window) return;

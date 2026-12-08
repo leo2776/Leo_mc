@@ -214,8 +214,17 @@ const messages: Record<string, [traditional: string, english: string, japanese: 
   "每天一個分數，依本機日期更新。": ["每天一個分數，依本機日期更新。", "One score per day, based on your local date.", "端末の日付に合わせて毎日更新されます。"],
   "查看今日人品": ["查看今日人品", "Check today's luck", "今日の運勢を見る"],
   "千萬別點": ["千萬別點", "Don't click", "押さないで"],
-  "確定要按下這個按鈕嗎？": ["確定要按下這個按鈕嗎？", "Are you sure you want to press it?", "本当に押しますか？"],
-  "你把方塊吵醒了。": ["你把方塊吵醒了。", "You woke up the block.", "ブロックを起こしてしまいました。"],
+  "最後警告": ["最後警告", "Final warning", "最後の警告"],
+  "按下確定後，百寶箱的畫面會突然變大或變小。": ["按下確定後，百寶箱的畫面會突然變大或變小。", "Confirm to make the toolbox suddenly grow or shrink.", "確認するとツールボックスが突然拡大または縮小します。"],
+  "啟動器更新": ["啟動器更新", "Launcher updates", "ランチャーの更新"],
+  "正在檢查更新…": ["正在檢查更新…", "Checking for updates…", "更新を確認中…"],
+  "更新已驗證": ["更新已驗證", "Update verified", "更新の検証が完了しました"],
+  "可下載版本": ["可下載版本", "Available version", "ダウンロード可能なバージョン"],
+  "目前已是最新版": ["目前已是最新版", "Up to date", "最新版です"],
+  "更新功能適用於 Windows 便攜版": ["更新功能適用於 Windows 便攜版", "Updates are available for the Windows portable build", "Windows ポータブル版で更新できます"],
+  "重新啟動以更新": ["重新啟動以更新", "Restart to update", "再起動して更新"],
+  "檢查更新": ["檢查更新", "Check for updates", "更新を確認"],
+  "下載更新": ["下載更新", "Download update", "更新をダウンロード"],
 };
 export function t(text: string) {
   return messages[text]?.[locale === "en" ? 1 : locale === "ja" ? 2 : 0] ?? text;

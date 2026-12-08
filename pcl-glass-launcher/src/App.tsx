@@ -20,6 +20,7 @@ import { AccountsView } from "./views/AccountsView";
 import { ServersView } from "./views/ServersView";
 import { SyncView } from "./views/SyncView";
 import { ToolboxView } from "./views/ToolboxView";
+import { UpdatePanel } from "./components/UpdatePanel";
 import { SettingsView } from "./views/SettingsView";
 
 export type ViewKey =
@@ -139,6 +140,7 @@ export default function App() {
               {view === "servers" && <ServersView />}
               {view === "sync" && <SyncView />}
               {view === "toolbox" && <ToolboxView />}
+              <div hidden={view !== "settings"}><UpdatePanel /></div>
               {view === "settings" && <SettingsView />}
             </div>
           </div>

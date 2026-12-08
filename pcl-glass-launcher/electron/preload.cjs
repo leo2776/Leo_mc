@@ -1,6 +1,14 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("lml", {
+  checkUpdate: () => ipcRenderer.invoke("update:check"),
+  downloadUpdate: () => ipcRenderer.invoke("update:download"),
+  restartUpdate: () => ipcRenderer.invoke("update:restart"),
+  onUpdateProgress: listener => {
+    const handler = (_event, value) => listener(value);
+    ipcRenderer.on("update:progress", handler);
+    return () => ipcRenderer.removeListener("update:progress", handler);
+  },
   windowControl: action => ipcRenderer.invoke("window:control", action),
   onWindowMaximized: listener => {
     const handler = (_event, value) => listener(value);

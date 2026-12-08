@@ -17,6 +17,10 @@ export interface LaunchAccount {
 declare global {
   interface Window {
     lml?: {
+      checkUpdate: () => Promise<{current:string; supported:boolean; available:string|null}>;
+      downloadUpdate: () => Promise<void>;
+      restartUpdate: () => Promise<void>;
+      onUpdateProgress: (listener:(progress:number)=>void) => () => void;
       windowControl: (action: "minimize" | "toggle-maximize" | "close") => Promise<void>;
       onWindowMaximized: (listener: (maximized: boolean) => void) => () => void;
       discoverInstances:()=>Promise<{id:string;version:string;loader:import("./data/types").Loader}[]>;

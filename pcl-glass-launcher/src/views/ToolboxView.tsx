@@ -12,9 +12,10 @@ function dailyScore(date: Date) {
 export function ToolboxView() {
   const locale = useLocale();
   const [date, setDate] = useState<Date | null>(null);
-  const [prank, setPrank] = useState<"confirm" | "tilt" | "bounce" | "spin" | null>(null);
+  const [prank, setPrank] = useState(false);
+  const [effect, setEffect] = useState<"shrink" | "grow" | "elastic" | null>(null);
 
-  return <main className="play-page toolbox-page">
+  return <main className="play-page toolbox-page" data-prank={effect ?? undefined} onAnimationEnd={event => { if (event.target === event.currentTarget) setEffect(null); }}>
     <header className="play-heading"><h1>{t("百寶箱")}</h1></header>
     <div className="toolbox-grid">
       <section className="play-panel toolbox-tool">
@@ -27,18 +28,16 @@ export function ToolboxView() {
       </section>
       <section className="play-panel toolbox-tool">
         <h2>{t("千萬別點")}</h2>
-        <Button onClick={() => setPrank("confirm")}>{t("千萬別點")}</Button>
+        <Button onClick={() => { setEffect(null); setPrank(true); }}>{t("千萬別點")}</Button>
       </section>
     </div>
-    <Dialog open={prank !== null} onOpenChange={open => { if (!open) setPrank(null); }}
-      title={t("千萬別點")}
-      description={t(prank === "confirm" ? "確定要按下這個按鈕嗎？" : "你把方塊吵醒了。")}
-      actions={prank === "confirm" ? <>
-        <Button onClick={() => setPrank("tilt")}>{t("確定")}</Button>
-        <Button onClick={() => setPrank("bounce")}>{t("確定")}</Button>
-        <Button onClick={() => setPrank("spin")}>{t("確定")}</Button>
-      </> : <Button onClick={() => setPrank(null)}>{t("關閉")}</Button>}>
-      {prank && prank !== "confirm" && <div className="toolbox-prank" data-prank={prank} aria-hidden="true"><span>◆</span></div>}
-    </Dialog>
+    <Dialog open={prank} onOpenChange={setPrank}
+      title={t("最後警告")}
+      description={t("按下確定後，百寶箱的畫面會突然變大或變小。")}
+      actions={<>
+        <Button onClick={() => { setPrank(false); setEffect("shrink"); }}>{t("確定")}</Button>
+        <Button onClick={() => { setPrank(false); setEffect("grow"); }}>{t("確定")}</Button>
+        <Button onClick={() => { setPrank(false); setEffect("elastic"); }}>{t("確定")}</Button>
+      </>} />
   </main>;
 }
