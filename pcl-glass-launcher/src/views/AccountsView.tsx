@@ -1,7 +1,8 @@
 import { t } from "../locale";
 import { accountSkin } from "./SkinsView";
+import { authActions, DEFAULT_BACKEND, useSession } from "../auth";
 import { useState } from "react";
-import { Button, Dialog, Modal, ModalClose, Select, Input, SegmentedControl } from "@glisse";
+import { Button, Dialog, Modal, Input } from "@glisse";
 import { actions, useLauncherStore } from "../data/store";
 import { Avatar, Card, SectionTitle } from "../components/ui";
 import { PlusIcon, TrashIcon, UserIcon } from "../icons";
@@ -9,15 +10,51 @@ import { PlusIcon, TrashIcon, UserIcon } from "../icons";
 export function AccountsView() {
   const state = useLauncherStore();
   const [open, setOpen] = useState(false);
-  const [type, setType] = useState<"microsoft" | "offline">("offline");
+  const session = useSession();
+  const [type, setType] = useState<"lml" | "offline">("offline");
+  const [register, setRegister] = useState(false);
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  function changeType(next: "lml" | "offline") {
+    setType(next);
+    setUsername("");
+    setPassword("");
+    setRegister(false);
+    setError("");
+  }
+  async function submit() {
+    if (busy || !username.trim() || (type === "lml" && !password)) return;
+    if (type === "offline") {
+      actions.addAccount("offline", username.trim());
+      setOpen(false);
+      changeType("offline");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const authenticate = register ? authActions.registerOnline : authActions.loginOnline;
+      await authenticate(username, password, DEFAULT_BACKEND);
+      setOpen(false);
+      changeType("offline");
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "無法連線到 LML 官網");
+    } finally { setBusy(false); }
+  }
   const [username, setUsername] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <Card>
-        <SectionTitle title={`账号 · ${state.accounts.length}`} sub="管理本機離線帳號"
-          action={<Button icon={<PlusIcon />} onClick={() => setOpen(true)}>{t("添加账号")}</Button>} />
+        <SectionTitle title="LML 帳號"
+          sub={session?.mode === "online" ? `已登入 ${session.username} · 可使用同步備份與官網房間` : "登入 LML 帳號即可使用同步備份與官網房間"}
+          action={<Button onClick={() => {changeType("lml");setOpen(true);}}>{session?.mode === "online" ? "切換 LML 帳號" : "登入 LML"}</Button>} />
+      </Card>
+      <Card>
+        <SectionTitle title={`遊戲帳號 · ${state.accounts.length}`} sub="管理 Minecraft 的本機玩家名稱"
+          action={<Button icon={<PlusIcon />} onClick={() => {changeType("offline");setOpen(true);}}>{t("添加账号")}</Button>} />
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {state.accounts.map((a) => (
             <div key={a.id} style={{ display: "flex", alignItems: "center", gap: 14, borderRadius: 16, background: "rgb(255 255 255 / 0.06)", padding: "12px 14px" }}>
@@ -37,27 +74,25 @@ export function AccountsView() {
         </div>
       </Card>
 
-      <Modal open={open} onOpenChange={setOpen} size="sm" title={t("添加账号")}
+      <Modal open={open} onOpenChange={next => {if (!busy) {setOpen(next);if (!next) changeType("offline");}}} size="sm" title={t("添加账号")}
         footer={<>
-          <ModalClose onClick={() => setOpen(false)}>{t("取消")}</ModalClose>
-          <Button variant="filled" disabled={type!=="offline"} onClick={() => { actions.addAccount("offline", username); setOpen(false); setUsername(""); }}>{t("添加")}</Button>
+          <Button disabled={busy} onClick={() => {setOpen(false);changeType("offline");}}>{t("取消")}</Button>
+          <Button form="lml-add-account" type="submit" variant="filled" disabled={busy || !username.trim() || (type === "lml" && !password)}>
+            {busy ? "連線中…" : type === "offline" ? t("添加") : register ? "註冊並登入" : "登入 LML"}
+          </Button>
         </>}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <SegmentedControl
-            aria-label="账号类型"
-            items={[{ value: "offline", label: "离线账号" }, { value: "microsoft", label: "微软正版" }]}
-            value={type}
-            onValueChange={(v) => setType(v as "microsoft" | "offline")}
-          />
-          {type === "offline" ? (
-            <Input aria-label={t("玩家昵称")} placeholder="输入离线昵称" value={username} onValueChange={setUsername} />
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              <p style={{ fontSize: 13, opacity: 0.65, margin: 0 }}>此版尚未支援 Microsoft 遊戲帳號授權。</p>
-              
-            </div>
-          )}
-        </div>
+        <form id="lml-add-account" onSubmit={event => {event.preventDefault();void submit();}} style={{display:"grid",gap:14}}>
+          <div role="group" aria-label="帳號類型" style={{display:"flex",gap:8}}>
+            <Button type="button" disabled={busy} aria-pressed={type === "offline"} variant={type === "offline" ? "filled" : "glass"} onClick={() => changeType("offline")}>離線帳號</Button>
+            <Button type="button" disabled={busy} aria-pressed={type === "lml"} variant={type === "lml" ? "filled" : "glass"} onClick={() => changeType("lml")}>LML 帳號</Button>
+          </div>
+          <Input aria-label={type === "offline" ? t("玩家昵称") : "LML 帳號名稱"} placeholder={type === "offline" ? "輸入離線暱稱" : "LML 帳號名稱"} autoComplete={type === "lml" ? "username" : "off"} value={username} onValueChange={setUsername} disabled={busy} />
+          {type === "lml" && <>
+            <Input aria-label="LML 密碼" placeholder={register ? "設定密碼（至少 10 字）" : "LML 密碼"} type="password" autoComplete={register ? "new-password" : "current-password"} value={password} onValueChange={setPassword} disabled={busy} />
+            <Button type="button" disabled={busy} onClick={() => {setRegister(!register);setPassword("");setError("");}}>{register ? "已有帳號，返回登入" : "註冊 LML 帳號"}</Button>
+          </>}
+          {error && <p role="alert" style={{margin:0}}>{error}</p>}
+        </form>
       </Modal>
 
       <Dialog
