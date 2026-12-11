@@ -89,6 +89,26 @@ const updater = require("./updater.cjs").createUpdater({
 });
 
 function registerIpc() {
+  const {safeStorage}=require("electron");
+  ipcMain.handle("cloud:request",async(event,op,body={},ticket="")=>{
+    if(event.sender!==win?.webContents || !/^(health|register|login|logout|pull|push|rooms|create|join|leave|status)$/.test(op))throw Error("無效請求");
+    if(!safeStorage.isEncryptionAvailable())throw Error("系統未啟用安全儲存");
+    const headers={"Content-Type":"application/json"};
+    if(ticket)headers.Authorization="Bearer "+safeStorage.decryptString(Buffer.from(ticket,"base64"));
+    const res=await require("./site.cjs").siteFetch("/api/cloud/"+op,{method:"POST",headers,body:JSON.stringify(body)});
+    const result=await res.json();
+    if(!res.ok)return {error:result.error||"連線失敗"};
+    if(result.token)result.token=safeStorage.encryptString(result.token).toString("base64");
+    return result;
+  });
+  ipcMain.handle("cloud:key",(event,value,seal)=>{
+    if(event.sender!==win?.webContents||typeof value!=="string"||value.length>2048)throw Error("無效請求");
+    const {safeStorage}=require("electron");
+    if(seal)return safeStorage.encryptString("LML1:"+value).toString("base64");
+    const clear=safeStorage.decryptString(Buffer.from(value,"base64"));
+    if(!clear.startsWith("LML1:"))throw Error("無效金鑰");
+    return clear.slice(5);
+  });
   ipcMain.handle("site:notice", async () => {
     const res=await require("./site.cjs").siteFetch("/api/notice?channel=launcher");
     if(!res.ok) throw Error("公告暫時無法載入");

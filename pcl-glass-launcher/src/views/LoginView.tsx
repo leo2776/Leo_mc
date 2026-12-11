@@ -13,8 +13,8 @@ export function LoginView() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [nickname, setNickname] = useState("");
-  const [backendUrl, setBackendUrl] = useState(DEFAULT_BACKEND);
-  const [showBackend, setShowBackend] = useState(false);
+  const backendUrl = DEFAULT_BACKEND;
+
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -58,7 +58,7 @@ export function LoginView() {
             </div>
             <div>
               <div style={{ fontWeight: 800, fontSize: 19, letterSpacing: 0.2 }}>Leo Minecraft Launcher</div>
-              <div style={{ fontSize: 12, opacity: 0.55 }}>LML · 账号与配置云端同步</div>
+              <div style={{ fontSize: 12, opacity: 0.55 }}>LML · 帳號與設定同步</div>
             </div>
           </div>
 
@@ -103,17 +103,7 @@ export function LoginView() {
                 autoComplete="current-password"
               />
 
-              {showBackend ? (
-                <Input size="md" placeholder="服务器地址" value={backendUrl} onValueChange={setBackendUrl} />
-              ) : (
-                <button
-                  onClick={() => setShowBackend(true)}
-                  style={{ alignSelf: "flex-start", fontSize: 12, opacity: 0.55, background: "none", border: "none", color: "inherit", cursor: "pointer", padding: 0 }}
-                >
-                  高级：修改服务器地址
-                </button>
-              )}
-
+              <small>LML 官網帳號 · 密碼至少 10 字。舊站使用者請重新註冊，本機資料會保留。</small>
               {error && (
                 <div style={{ fontSize: 12, color: "#ff8080", padding: "8px 12px", borderRadius: 12, background: "rgb(255 80 80 / 0.12)" }}>
                   {error}
@@ -121,13 +111,13 @@ export function LoginView() {
               )}
 
               <Button variant="filled" size="lg" loading={busy} onClick={submitOnline} style={{ justifyContent: "center" }}>
-                {isRegister ? "注册并进入" : "登录"}
+                {isRegister ? "註冊並進入" : "登入"}
               </Button>
               <button
                 onClick={() => { setIsRegister((v) => !v); setError(null); }}
                 style={{ alignSelf: "center", fontSize: 12, opacity: 0.6, background: "none", border: "none", color: "inherit", cursor: "pointer", padding: 4 }}
               >
-                {isRegister ? "已有账号？点击登录" : "没有账号？点击注册"}
+                {isRegister ? "已有帳號？點此登入" : "沒有帳號？點此註冊"}
               </button>
             </div>
           ) : (
@@ -143,7 +133,7 @@ export function LoginView() {
                 {t("以离线身份进入")}
               </Button>
               <div style={{ fontSize: 12, opacity: 0.5, lineHeight: 1.6 }}>
-                离线模式下，面板与设置仅保存在本机；登录账号后可将配置云端同步，换设备也能还原。
+                離線設定只保存在本機。登入後，可到「同步備份」手動備份與還原。
               </div>
             </div>
           )}

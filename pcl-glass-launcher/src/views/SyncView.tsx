@@ -1,8 +1,9 @@
+import { upload,restore } from "../cloud";
 import { t } from "../locale";
 import { useEffect, useState } from "react";
 import { Button } from "@glisse";
 import { useLauncherStore } from "../data/store";
-import { useSession, authActions } from "../auth";
+import { useSession, authActions, cloud } from "../auth";
 import { Card, SectionTitle, Avatar } from "../components/ui";
 import { SyncIcon, WifiIcon, OfflineIcon, LogoutIcon } from "../icons";
 
@@ -19,25 +20,25 @@ export function SyncView() {
   const [reachable, setReachable] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    let alive = true;
-    if (session?.mode === "online") {
-      authActions.checkBackend().then((ok) => alive && setReachable(ok));
-    } else {
-      setReachable(false);
-    }
-    return () => { alive = false; };
-  }, [session?.mode, session?.backendUrl]);
-
-  async function syncNow() {
-    setBusy(true);
-    const ok = await authActions.checkBackend();
-    if (session?.mode === "online" && ok) {
-      authActions.markSynced();
-    }
-    setReachable(ok);
-    setBusy(false);
+  const [remote,setRemote]=useState<{time:string|null;revision:string;size:number}|null>(null);
+  const [message,setMessage]=useState("");
+  async function run(op:string){
+    if(!session||busy)return;
+    setBusy(true);setMessage("");
+    try{
+      if(op==="check"){
+        const ok=await authActions.checkBackend();setReachable(ok);
+        if(!ok)throw Error("官網儲存服務無法連線");
+        if(session.mode==="online")setRemote(await cloud("status"));
+        setMessage("官網儲存服務可用");
+      }else if(op==="push"&&remote){
+        if(remote.revision&&!confirm("將以這台電腦的設定與清單取代上一次雲端備份，是否繼續？"))return;
+        setRemote(await upload(session,state,remote.revision));setMessage("已寫入雲端並讀回驗證");
+      }else if(op==="pull")await restore(session,state);
+    }catch(e){setMessage(e instanceof Error?e.message:"同步失敗")}
+    finally{setBusy(false)}
   }
+  useEffect(()=>{void run("check")},[session?.token]);
 
   const counts = [
     { label: "版本", value: state.versions.length },
@@ -58,11 +59,21 @@ export function SyncView() {
           <h1>{t("同步備份")}</h1>
           <p>查看伺服器連線、帳號與本機資料。</p>
         </div>
-        <span className="sync-status" data-connected={isOnline && reachable === true} role="status">
-          {isOnline ? reachable == null ? "檢查中" : reachable ? "已連線" : "暫時無法連線" : "離線模式"}
+        <span className="sync-status" data-connected={reachable === true} role="status">
+          {reachable == null ? "檢查中" : reachable ? "儲存服務可用" : "暫時無法連線"}
         </span>
       </div>
 
+      <Card>
+        <SectionTitle title="LML 加密備份" />
+        <p>同步設定、語言、版本、模組與資源清單、伺服器、遊戲帳號顯示資料和皮膚。房間會隨帳號同步。世界存檔、遊戲檔案、登入憑證及本機執行參數留在本機。</p>
+        {isOnline?<><p>雲端版本　{formatTime(remote?.time||null)} {remote?.size?Math.ceil(remote.size/1024)+" KB":""}</p>
+        <div style={{display:"flex",gap:10}}>
+          <Button variant="filled" disabled={!remote||busy} onClick={()=>run("push")}>備份到官網</Button>
+          <Button disabled={!remote?.revision||busy} onClick={()=>run("pull")}>從官網還原</Button>
+        </div></>:<p>目前為離線模式。登出後使用 LML 官網帳號即可備份與還原。</p>}
+        <p role="status">{busy?"處理中…":message}</p>
+      </Card>
       <div className="sync-grid">
         <Card>
           <SectionTitle title="帳號資訊" />
@@ -79,11 +90,11 @@ export function SyncView() {
           <div className="sync-details">
             <Row label="登入方式" value={isOnline ? "伺服器帳號" : "本機離線"} icon={isOnline ? <WifiIcon width={15} height={15} /> : <OfflineIcon width={15} height={15} />} />
             <Row label="伺服器位址" value={session.backendUrl} />
-            <Row label="上次記錄" value={formatTime(session.lastSyncAt)} />
+            <Row label="上次同步" value={formatTime(session.lastSyncAt)} />
           </div>
 
           <div style={{ display: "flex", gap: 10, marginTop: 18 }}>
-            <Button variant="filled" icon={<SyncIcon width={16} height={16} />} loading={busy} onClick={syncNow}>
+            <Button variant="filled" icon={<SyncIcon width={16} height={16} />} loading={busy} onClick={()=>run("check")}>
               檢查連線
             </Button>
             <Button destructive icon={<LogoutIcon width={16} height={16} />} onClick={() => authActions.logout()}>

@@ -7,6 +7,7 @@ export interface JavaState {
 }
 
 export interface LaunchAccount {
+  server?:string;
   username: string;
   uuid?: string;
   type: "microsoft" | "offline";
@@ -17,6 +18,8 @@ export interface LaunchAccount {
 declare global {
   interface Window {
     lml?: {
+      cloud:(op:string,body:unknown,token?:string)=>Promise<any>;
+      cloudKey:(value:string,seal:boolean)=>Promise<string>;
       notice: () => Promise<{message:string;kind:string}|null>;
       checkUpdate: () => Promise<{current:string; supported:boolean; available:string|null}>;
       downloadUpdate: () => Promise<void>;

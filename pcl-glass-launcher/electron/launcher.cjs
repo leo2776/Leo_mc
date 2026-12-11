@@ -461,6 +461,13 @@ async function launchVersion(id, account) {
     gameArgs = replaceArgs(version.minecraftArguments.split(" "), map);
   }
 
+  if(account.server){
+    const match=/^([a-zA-Z0-9_][a-zA-Z0-9._-]{0,252}|\[[0-9a-fA-F:]+\])(?::([0-9]{1,5}))?$/.exec(account.server);
+    if(!match||Number(match[2]||25565)>65535||Number(match[2]||25565)<1)throw Error("伺服器位址不正確");
+    const [major,minor]=version.id.split(".").map(Number);
+    if(major>1||major===1&&minor>=20||version.arguments?.game?.some(x=>JSON.stringify(x).includes("--quickPlayMultiplayer")))gameArgs.push("--quickPlayMultiplayer",account.server);
+    else gameArgs.push("--server",match[1],"--port",match[2]||"25565");
+  }
   const automatic=Math.max(512,Math.min(4096,Math.floor(os.freemem()/1048576/2/256)*256));
   const maximum=settings.memoryMb || account.memoryMb || automatic;
   const memory=[`-Xms${Math.min(maximum,512)}M`,`-Xmx${maximum}M`];

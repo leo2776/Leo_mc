@@ -8,20 +8,18 @@ export interface Session {
   token: string | null;
   backendUrl: string;
   online: boolean;
+  key?:string;
+  expires?:number;
   lastSyncAt: string | null;
 }
 
 const KEY = "lml-session-v1";
-export const DEFAULT_BACKEND = "https://4m2v9btjzxrh1.doubaoapps.com/app/app_17kf76s62ht";
-function backendBase(input:string) {
-  const base=(input.trim() || DEFAULT_BACKEND).replace(/\/+$/, "");
-  return base === new URL(DEFAULT_BACKEND).origin ? DEFAULT_BACKEND : base;
-}
-
+export const DEFAULT_BACKEND="https://leomc.leoapp.cc.cd";
 function load(): Session | null {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) { const data=JSON.parse(raw) as Session; return {...data,backendUrl:backendBase(data.backendUrl)}; }
+    if (raw) { const data=JSON.parse(raw) as Session; if(data.mode==="online" && (!data.key||data.backendUrl!==DEFAULT_BACKEND||Number(data.expires)<Date.now()))return null;
+    return {...data,backendUrl:DEFAULT_BACKEND}; }
   } catch {
     /* ignore */
   }
@@ -57,33 +55,26 @@ export function useSession(): Session | null {
   return useSyncExternalStore(subscribe, getSnapshot);
 }
 
-async function postJson(url: string, body: Record<string, string>) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
-  try {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-    const text = await res.text();
-    let json: any = null;
-    try {
-      json = text ? JSON.parse(text) : null;
-    } catch {
-      json = null;
-    }
-    if (!res.ok) {
-      const msg = json?.message || json?.error || `请求失败（${res.status}）`;
-      throw new Error(msg);
-    }
-    if (!json) throw new Error("伺服器未回傳登入 API 資料"); return json;
-  } finally {
-    clearTimeout(timer);
-  }
+async function login(op:string,name:string,password:string){
+ const username=name.trim().normalize("NFKC");
+ const host=window.lml!;
+ const data=await host.cloud(op,{username,password});
+ if(data.error)throw Error(data.error);
+ const bytes=new TextEncoder();
+ const material=await crypto.subtle.importKey("raw",bytes.encode(password),"PBKDF2",false,["deriveBits"]);
+ const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:bytes.encode("LML backup v1:"+data.username.toLowerCase()),iterations:600000,hash:"SHA-256"},material,256);
+ const key=await host.cloudKey(btoa(String.fromCharCode(...new Uint8Array(bits))),true);
+ session={mode:"online",username:data.username,token:data.token,backendUrl:DEFAULT_BACKEND,online:true,lastSyncAt:null,key,expires:data.expires};
+ persist();emit();
 }
-
+export async function cloud(op:string,body:unknown={}){
+ const who=session;
+ if(!who?.key||!who.token)throw Error("請先登入 LML 官網帳號");
+ const data=await window.lml!.cloud(op,body,who.token);
+ if(session?.token!==who.token)throw Error("帳號已切換");
+ if(data.error)throw Error(data.error);
+ return data;
+}
 export const authActions = {
   loginOffline(name: string) {
     const username = name.trim() || "离线玩家";
@@ -99,64 +90,14 @@ export const authActions = {
     emit();
   },
 
-  async loginOnline(username: string, password: string, backendUrl: string) {
-    const base = backendBase(backendUrl);
-    const json = await postJson(`${base}/api/auth/login`, { username, password });
-    const token: string | null = json.token || json.accessToken || json.access_token || null;
-    session = {
-      mode: "online",
-      username: json.username || json.name || username,
-      token,
-      backendUrl: base,
-      online: true,
-      lastSyncAt: json.syncedAt || new Date().toISOString(),
-    };
-    persist();
-    emit();
+  loginOnline:(name:string,pw:string,_base:string)=>login("login",name,pw),
+  registerOnline:(name:string,pw:string,_base:string)=>login("register",name,pw),
+  logout(){
+    if(session?.token)void window.lml?.cloud("logout",{},session.token).catch(()=>{});
+    session=null;persist();emit();
   },
-
-  async registerOnline(username: string, password: string, backendUrl: string) {
-    const base = backendBase(backendUrl);
-    const json = await postJson(`${base}/api/auth/register`, { username, password });
-    const token: string | null = json.token || json.accessToken || json.access_token || null;
-    session = {
-      mode: "online",
-      username: json.username || json.name || username,
-      token,
-      backendUrl: base,
-      online: true,
-      lastSyncAt: json.syncedAt || new Date().toISOString(),
-    };
-    persist();
-    emit();
+  markSynced(time:string){
+    if(session){session={...session,lastSyncAt:time};persist();emit()}
   },
-
-  logout() {
-    session = null;
-    persist();
-    emit();
-  },
-
-  markSynced() {
-    if (session) {
-      session = { ...session, lastSyncAt: new Date().toISOString() };
-      persist();
-      emit();
-    }
-  },
-
-  async checkBackend(): Promise<boolean> {
-    if (!session) return false;
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 6000);
-      const res = await fetch(`${session.backendUrl}/api/health`, { signal: controller.signal });
-      clearTimeout(timer);
-      return res.ok && !!res.headers.get("content-type")?.includes("json");
-    } catch {
-      return false;
-    }
-  },
+  async checkBackend(){try{return !!(await window.lml?.cloud("health",{})).storage}catch{return false}}
 };
-
-

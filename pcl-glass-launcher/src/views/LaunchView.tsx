@@ -10,7 +10,7 @@ import {
 } from "../host";
 import type { ViewKey } from "../App";
 
-export function LaunchView({ onNavigate }: { onNavigate: (v: ViewKey) => void }) {
+export function LaunchView({ onNavigate, server,clearServer }: {server:string;clearServer:()=>void; onNavigate: (v: ViewKey) => void }) {
   const state = useLauncherStore();
   const installed = state.versions.filter((v) => v.installed);
   const account = state.accounts.find((a) => a.selected) ?? state.accounts[0];
@@ -61,7 +61,7 @@ export function LaunchView({ onNavigate }: { onNavigate: (v: ViewKey) => void })
     setLog(["— 启动会话 —"]);
     try {
       await launchVersion(version.id.startsWith("imp-") ? version.label : version.id, {
-        username: account.username,
+        server,username: account.username,
         uuid: account.type === "microsoft" ? account.uuid : undefined,
         type: account.type,
         memoryMb: state.settings.autoMemory?undefined:state.settings.memoryMb,
@@ -92,6 +92,7 @@ export function LaunchView({ onNavigate }: { onNavigate: (v: ViewKey) => void })
 
       <div className="play-columns">
         <div className="play-primary">
+          {server&&<div className="play-panel" style={{overflowWrap:"anywhere"}}>啟動後連線至 {server}　<Button onClick={clearServer}>取消連線</Button></div>}
           <section className="play-panel play-instance">
             <span className="instance-icon"><CubeIcon width={25} height={25}/></span>
             <div className="play-instance-copy"><h2>{version?.label ?? t("選擇實例")}</h2><p>{version?.loader === "vanilla" ? t("原版") : version?.loader}</p></div>

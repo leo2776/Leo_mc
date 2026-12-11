@@ -58,6 +58,7 @@ export default function App() {
   </div>;
   const [wizardDone, setWizardDone] = useState(() => localStorage.getItem("lml-wizard-v1") === "1");
   const [toolboxEffect, setToolboxEffect] = useState<ToolboxEffect | null>(null);
+  const [server,setServer]=useState("");
   const [view, setView] = useState<ViewKey>("home");
   const state = useLauncherStore();
   const locale=useLocale();
@@ -115,7 +116,7 @@ export default function App() {
             return (
               <Button
                 key={item.key}
-                onClick={() => setView(item.key)}
+                onClick={() => {setServer("");setView(item.key)}}
                 icon={item.icon}
                 className="launcher-nav"
                 aria-label={t(item.label)}
@@ -143,13 +144,13 @@ export default function App() {
           <div className="launcher-scroll">
             <div className="view-root">
               {view === "home" && <HomeView onNavigate={setView} />}
-              {view === "launch" && <LaunchView onNavigate={setView} />}
+              {view === "launch" && <LaunchView onNavigate={setView} server={server} clearServer={()=>setServer("")} />}
               {view === "download" && <DownloadView />}
               {view === "versions" && <VersionsView openDownloads={()=>setView("download")} />}
               {view === "mods" && <ModsView onNavigate={() => setView("download")} />}
               {view === "skins" && <SkinsView />}
               {view === "accounts" && <AccountsView />}
-              {view === "servers" && <ServersView />}
+              {view === "servers" && <ServersView connect={address=>{setServer(address);setView("launch")}} />}
               {view === "sync" && <SyncView />}
               {view === "toolbox" && <ToolboxView onPrank={setToolboxEffect} />}
               <div hidden={view !== "settings"}><UpdatePanel /></div>
