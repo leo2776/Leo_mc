@@ -5,8 +5,8 @@ const { Transform, Readable } = require("node:stream");
 const { pipeline } = require("node:stream/promises");
 const { setTimeout: delay } = require("node:timers/promises");
 
-const releaseRoot = "https://github.com/leo2776/Leo_mc/releases/download/";
-const metadataUrl = "https://api.github.com/repos/leo2776/Leo_mc/releases/latest";
+const {siteFetch:request}=require("./site.cjs");
+const metadataUrl="/api/releases";
 
 async function sha256(file) {
   const hash = createHash("sha256");
@@ -14,17 +14,16 @@ async function sha256(file) {
   return hash.digest("hex");
 }
 
-function selectAsset(release, currentVersion) {
-  const match = /^v(\d+\.\d+\.\d+)$/.exec(release.tag_name);
-  if (!match || release.draft || release.prerelease) return null;
-  const [version] = match.slice(1);
-  if (version.localeCompare(currentVersion, "en", { numeric: true }) < 0) return null;
-  const name = "LeoLauncher-" + version + "-win-x64.exe";
-  const url = releaseRoot + release.tag_name + "/" + name;
-  const asset = release.assets?.find(item => item.name === name && item.browser_download_url === url);
-  if (!asset || asset.state !== "uploaded" || !/^sha256:[a-f0-9]{64}$/.test(asset.digest ?? "") ||
-      !Number.isSafeInteger(asset.size) || asset.size < 1 || asset.size > 1024 ** 3) return null;
-  return { version, name, url, size: asset.size, digest: asset.digest.slice(7) };
+function selectAsset(list, currentVersion) {
+  if (!Array.isArray(list)) throw Error("更新清單格式錯誤");
+  for (const item of list) {
+    const version = /^v?(\d+\.\d+\.\d+)$/.exec(item?.tag)?.[1];
+    if (!version || version.localeCompare(currentVersion, "en", { numeric:true }) < 0) continue;
+    const name = "LeoLauncher-" + version + "-win-x64.exe";
+    if (item.name !== name || !/^[a-f0-9]{64}$/.test(item.id) || !Number.isSafeInteger(item.size) || item.size < 1 || item.size > 1024 ** 3) continue;
+    return { version, name, url: "/download/"+item.id, size:item.size, digest:item.id };
+  }
+  return null;
 }
 
 async function downloadAsset(asset, temporary, send) {
@@ -45,12 +44,11 @@ async function downloadAsset(asset, temporary, send) {
       });
       let bytes = partial?.size ?? 0;
       if (bytes < asset.size) {
-        const response = await fetch(asset.url, {
+        const response = await request(asset.url, {
           headers: bytes ? { Range: "bytes=" + bytes + "-" } : {},
           signal: AbortSignal.timeout(600000),
         });
-        const url = new URL(response.url);
-        if (url.protocol !== "https:" || !["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"].includes(url.hostname)) {
+        if (new URL(response.url).pathname !== asset.url) {
           await response.body?.cancel();
           throw Error("更新來源不符");
         }
@@ -58,7 +56,7 @@ async function downloadAsset(asset, temporary, send) {
           response.headers.get("content-range") === ("bytes " + bytes + "-" + (asset.size - 1) + "/" + asset.size);
         if (!(response.body && (response.status === 200 || resume))) {
           await response.body?.cancel();
-          throw Object.assign(Error("GitHub HTTP " + response.status), {
+          throw Object.assign(Error("LML HTTP " + response.status), {
             retry: response.status >= 500 || [206, 408, 416, 429].includes(response.status),
             reset: [206, 416].includes(response.status),
           });
@@ -96,8 +94,8 @@ function createUpdater({ app, shell, portableExe, send }) {
     if (!app.isPackaged || !portableExe || process.platform !== "win32" || process.arch !== "x64") {
       return { current: app.getVersion(), supported: false, available: null };
     }
-    const response = await fetch(metadataUrl, { signal: AbortSignal.timeout(10000) });
-    if (!response.ok) throw Error("GitHub HTTP " + response.status);
+    const response = await request(metadataUrl);
+    if (!response.ok) throw Error("LML HTTP " + response.status);
     const asset = selectAsset(await response.json(), app.getVersion());
     candidate = asset && (asset.version !== app.getVersion() || await sha256(portableExe) !== asset.digest) ? asset : null;
     return { current: app.getVersion(), supported: true, available: candidate?.version ?? null };

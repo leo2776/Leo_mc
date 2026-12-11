@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("lml", {
+  notice: () => ipcRenderer.invoke("site:notice"),
   checkUpdate: () => ipcRenderer.invoke("update:check"),
   downloadUpdate: () => ipcRenderer.invoke("update:download"),
   restartUpdate: () => ipcRenderer.invoke("update:restart"),

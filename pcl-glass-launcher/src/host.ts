@@ -17,6 +17,7 @@ export interface LaunchAccount {
 declare global {
   interface Window {
     lml?: {
+      notice: () => Promise<{message:string;kind:string}|null>;
       checkUpdate: () => Promise<{current:string; supported:boolean; available:string|null}>;
       downloadUpdate: () => Promise<void>;
       restartUpdate: () => Promise<void>;

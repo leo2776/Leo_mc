@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from "react";
 
-export type Locale = "zh-TW" | "en" | "ja";
+export type Locale = "zh-TW" | "zh-CN" | "en" | "ja";
 const storageKey = "leo.locale";
 let locale: Locale = "zh-TW";
 try {
   const saved = localStorage.getItem(storageKey);
-  if (saved === "en" || saved === "ja") locale = saved;
+  if (saved === "zh-CN" || saved === "en" || saved === "ja") locale = saved;
 } catch {}
 const listeners = new Set<() => void>();
 function subscribe(listener: () => void) {
@@ -14,13 +14,14 @@ function subscribe(listener: () => void) {
 }
 export function useLocale() { return useSyncExternalStore(subscribe, () => locale); }
 export function setLocale(next: Locale) {
-  if (!["zh-TW", "en", "ja"].includes(next)) return;
+  if (!["zh-TW", "zh-CN", "en", "ja"].includes(next)) return;
   locale = next;
   try { localStorage.setItem(storageKey, next); } catch {}
   listeners.forEach(listener => listener());
 }
 export const languages = [
   { value: "zh-TW", label: "繁體中文" },
+  { value: "zh-CN", label: "简体中文（中国）" },
   { value: "en", label: "English" },
   { value: "ja", label: "日本語" },
 ];
@@ -234,9 +235,11 @@ const messages: Record<string, [traditional: string, english: string, japanese: 
   "感謝名單": ["感謝名單", "Credits", "クレジット"],
   "專案作者": ["專案作者", "Project creator", "プロジェクト作者"],
   "提供建議、找出 Bug": ["提供建議、找出 Bug", "Suggestions and bug reports", "提案・バグ報告"],
-  "更新未完成。請重試，或從 GitHub 下載。": ["更新未完成。請重試，或從 GitHub 下載。", "The update did not finish. Try again or download it from GitHub.", "更新が完了しませんでした。再試行するか、GitHub からダウンロードしてください。"],
+  "更新未完成。請重試，或從官網下載。": ["更新未完成。請重試，或從官網下載。", "The update did not finish. Try again or download it from the LML website.", "更新が完了しませんでした。再試行するか、公式サイトからダウンロードしてください。"],
 };
+import {simplify} from "./simplify";
 export function t(text: string) {
+  if(locale==="zh-CN") return simplify(text);
   return messages[text]?.[locale === "en" ? 1 : locale === "ja" ? 2 : 0] ?? text;
 }
 

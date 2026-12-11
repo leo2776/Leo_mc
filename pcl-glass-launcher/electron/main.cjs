@@ -89,6 +89,12 @@ const updater = require("./updater.cjs").createUpdater({
 });
 
 function registerIpc() {
+  ipcMain.handle("site:notice", async () => {
+    const res=await require("./site.cjs").siteFetch("/api/notice?channel=launcher");
+    if(!res.ok) throw Error("公告暫時無法載入");
+    const n=await res.json();
+    return typeof n?.message==="string" ? {message:n.message.slice(0,500),kind:String(n.kind||"公告").slice(0,12)} : null;
+  });
   ipcMain.handle("update:check", updater.check);
   ipcMain.handle("update:download", updater.download);
   ipcMain.handle("update:restart", updater.restart);

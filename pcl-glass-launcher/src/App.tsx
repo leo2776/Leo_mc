@@ -1,3 +1,4 @@
+import { simplify } from "./simplify";
 import { numberedLabel } from "./data/instance";
 import { t, useLocale } from "./locale";
 import { SkinsView } from "./views/SkinsView";
@@ -60,6 +61,14 @@ export default function App() {
   const [view, setView] = useState<ViewKey>("home");
   const state = useLauncherStore();
   const locale=useLocale();
+  const [notice,setNotice]=useState<{message:string;kind:string}|null>(null);
+  useEffect(()=>{
+    let alive=true;
+    const load=()=>window.lml?.notice().then(n=>{if(alive)setNotice(n)}).catch(()=>{});
+    load();
+    const timer=setInterval(load,60000);
+    return ()=>{alive=false;clearInterval(timer)};
+  },[]);
   const {theme,compactSidebar,reduceMotion}=state.settings;
   useEffect(()=>{
     const root=document.documentElement;
@@ -128,6 +137,9 @@ export default function App() {
         </Glass>
 
         <div className="launcher-content">
+          {notice && <aside role="status" style={{padding:"11px 16px",margin:"4px 8px 10px",borderRadius:14,background:"rgba(68,157,245,.19)",whiteSpace:"pre-wrap",overflowWrap:"anywhere",maxHeight:112,overflow:"auto",flexShrink:0}}>
+            <strong>{t(notice.kind)}　</strong>{locale==="zh-CN"?simplify(notice.message):notice.message}
+          </aside>}
           <div className="launcher-scroll">
             <div className="view-root">
               {view === "home" && <HomeView onNavigate={setView} />}
