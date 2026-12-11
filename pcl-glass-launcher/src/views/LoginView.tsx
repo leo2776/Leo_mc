@@ -103,7 +103,7 @@ export function LoginView() {
                 autoComplete="current-password"
               />
 
-              <small>LML 官網帳號 · 密碼至少 10 字。舊站使用者請重新註冊，本機資料會保留。</small>
+              <small>LML 官網帳號 · 舊站使用者請重新註冊，本機資料會保留。</small>
               {error && (
                 <div style={{ fontSize: 12, color: "#ff8080", padding: "8px 12px", borderRadius: 12, background: "rgb(255 80 80 / 0.12)" }}>
                   {error}

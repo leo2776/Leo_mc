@@ -88,7 +88,7 @@ export function AccountsView() {
           </div>
           <Input aria-label={type === "offline" ? t("玩家昵称") : "LML 帳號名稱"} placeholder={type === "offline" ? "輸入離線暱稱" : "LML 帳號名稱"} autoComplete={type === "lml" ? "username" : "off"} value={username} onValueChange={setUsername} disabled={busy} />
           {type === "lml" && <>
-            <Input aria-label="LML 密碼" placeholder={register ? "設定密碼（至少 10 字）" : "LML 密碼"} type="password" autoComplete={register ? "new-password" : "current-password"} value={password} onValueChange={setPassword} disabled={busy} />
+            <Input aria-label="LML 密碼" placeholder={register ? "設定密碼" : "LML 密碼"} type="password" autoComplete={register ? "new-password" : "current-password"} value={password} onValueChange={setPassword} disabled={busy} />
             <Button type="button" disabled={busy} onClick={() => {setRegister(!register);setPassword("");setError("");}}>{register ? "已有帳號，返回登入" : "註冊 LML 帳號"}</Button>
           </>}
           {error && <p role="alert" style={{margin:0}}>{error}</p>}
