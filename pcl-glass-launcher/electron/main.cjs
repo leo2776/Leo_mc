@@ -88,7 +88,24 @@ const updater = require("./updater.cjs").createUpdater({
   send: progress => { if (win && !win.isDestroyed()) win.webContents.send("update:progress", progress); },
 });
 
+const relay = require("./relay.cjs").createRelay();
+app.on("before-quit", () => { relay.stopHost(); relay.stopGuest(); });
+
 function registerIpc() {
+  ipcMain.handle("relay:room", async (event, action, value) => {
+    if (event.sender !== win?.webContents || event.senderFrame?.url !== launcherOrigin + "/") {
+      throw Error("無效請求");
+    }
+    switch (action) {
+      case "start": return relay.start(value);
+      case "join": return relay.join(value);
+      case "status": return relay.status();
+      case "stop": return relay.stopHost();
+      case "accept": return relay.decide(value, true);
+      case "decline": return relay.decide(value, false);
+      default: throw Error("無效操作");
+    }
+  });
   const {safeStorage}=require("electron");
   ipcMain.handle("cloud:request",async(event,op,body={},ticket="")=>{
     if(event.sender!==win?.webContents || !/^(health|register|login|logout|pull|push|rooms|create|join|leave|status)$/.test(op))throw Error("無效請求");

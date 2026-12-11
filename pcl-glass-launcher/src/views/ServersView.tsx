@@ -19,6 +19,39 @@ export function ServersView({connect}:{connect:(address:string)=>void}) {
   const [rooms,setRooms]=useState<{name:string;address:string;code:string;members:string[];host:boolean;until:number}[]>([]);
   const [feedback,setFeedback]=useState("");
   const [busy,setBusy]=useState(false);
+  const [remoteOpen, setRemoteOpen] = useState(false);
+  const [port, setPort] = useState("");
+  const [relayState, setRelayState] = useState<{code:string;requests:string[]}>({code:"",requests:[]});
+  const [relayNote, setRelayNote] = useState("");
+  useEffect(() => {
+    const relay = window.lml?.relay;
+    if (!relay) return;
+    let active = true;
+    const refresh = () => relay("status").then(status => { if (active) setRelayState(status); }).catch(() => {});
+    void refresh();
+    const timer = setInterval(refresh, 650);
+    return () => { active = false; clearInterval(timer); };
+  }, []);
+  async function remote(action:string, value?:string|number) {
+    const relay = window.lml?.relay;
+    if (!relay || busy) return;
+    setBusy(true);
+    setRelayNote("");
+    try {
+      const result = await relay(action,value);
+      setRelayState(await relay("status"));
+      if (action === "start") setRemoteOpen(false);
+      if (action === "join") {
+        setJoinOpen(false);
+        setRoomCode("");
+        connect(result);
+      }
+    } catch (error) {
+      setRelayNote(error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': Error: /, "") : "遠端連線失敗");
+    } finally {
+      setBusy(false);
+    }
+  }
   const online=!!session?.key;
   async function room(op:string,code=""){
     if(!online||busy)return;
@@ -40,10 +73,24 @@ export function ServersView({connect}:{connect:(address:string)=>void}) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <Card>
-       <SectionTitle title="LML 聯機房間" sub={online?"房間保留 24 小時。分享現有伺服器位址，不提供網路穿透。":"請使用 LML 官網帳號登入，離線仍可管理伺服器。"} />
+        <SectionTitle title="分享本機世界" sub="在 Minecraft 選擇「開放區域網路」，再輸入遊戲顯示的連接埠。" />
+        {relayState.code ? <>
+          <p><strong>{relayState.code}</strong></p>
+          <Button onClick={() => copy(relayState.code)}>複製邀請碼</Button>
+          <Button disabled={busy} onClick={() => remote("stop")}>停止分享</Button>
+          {relayState.requests.map((id, index) => <div key={id} style={{marginTop:12}}>
+            <span>遠端連線請求 {index + 1}　</span>
+            <Button disabled={busy} variant="filled" onClick={() => remote("accept", id)}>允許</Button>
+            <Button disabled={busy} onClick={() => remote("decline", id)}>拒絕</Button>
+          </div>)}
+        </> : <Button disabled={busy || !window.lml?.relay} onClick={() => {setRelayNote("");setRemoteOpen(true);}}>分享本機世界</Button>}
+        <p role="status">{relayNote}</p>
+      </Card>
+      <Card>
+       <SectionTitle title="LML 聯機房間" sub={online?"房間保留 24 小時，可分享現有伺服器位址。":"請使用 LML 官網帳號登入，離線仍可管理伺服器。"} />
        <div style={{display:"flex",gap:10}}>
         <Button disabled={!online||busy} variant="filled" icon={<UsersIcon />} onClick={()=>{setFeedback("");setName("");setAddress("");setHostOpen(true)}}>建立房間</Button>
-        <Button disabled={!online||busy} onClick={()=>{setFeedback("");setJoinOpen(true)}}>輸入房間碼</Button>
+        <Button disabled={busy} onClick={()=>{setFeedback("");setRelayNote("");setJoinOpen(true)}}>輸入房間碼</Button>
         <Button disabled={!online||busy} onClick={()=>room("rooms")}>重新整理</Button>
        </div>
        <p role="status">{feedback}</p>
@@ -89,8 +136,24 @@ export function ServersView({connect}:{connect:(address:string)=>void}) {
         </div>
       </Modal>
 
-      <Modal open={joinOpen} onOpenChange={setJoinOpen} size="sm" title="加入房間" footer={<Button disabled={busy} onClick={()=>room("join",roomCode)}>加入</Button>}>
-        <Input aria-label="房間碼" placeholder="XXXX-XXXX-XXXX" value={roomCode} onValueChange={setRoomCode} /><p>{feedback}</p>
+      <Modal open={remoteOpen} onOpenChange={setRemoteOpen} size="sm" title="分享本機世界"
+        footer={<Button disabled={busy || !/^\d{4,5}$/.test(port)} onClick={() => remote("start", Number(port))}>
+          {busy ? "正在驗證通道" : "建立邀請碼"}
+        </Button>}>
+        <Input aria-label="本機連接埠" placeholder="例如 25565" value={port} onValueChange={setPort} />
+        <p>分享期間請保持啟動器開啟。朋友連線時，需要在這裡允許請求。</p>
+        <p role="status">{relayNote}</p>
+      </Modal>
+      <Modal open={joinOpen} onOpenChange={setJoinOpen} size="sm" title="加入房間"
+        footer={<Button disabled={busy || !roomCode.trim()} onClick={() => {
+          const code = roomCode.trim().toLowerCase();
+          if (code.startsWith("leo-sub-")) void remote("join",code);
+          else if (online) void room("join",roomCode);
+          else setFeedback("官網房間碼需要登入後使用");
+        }}>加入</Button>}>
+        <Input aria-label="房間碼" placeholder="leo-sub-xxxxxx 或官網房間碼" value={roomCode} onValueChange={setRoomCode} />
+        <p>啟動遊戲後，請房主在 LML 允許連線。</p>
+        <p role="status">{relayNote || feedback}</p>
       </Modal>
       <Modal open={hostOpen} onOpenChange={setHostOpen} size="sm" title="建立房間" footer={<Button disabled={busy||!address.trim()} onClick={()=>room("create")}>建立並取得邀請碼</Button>}>
         <p>知道邀請碼的人可以查看伺服器位址和成員名稱。</p>
