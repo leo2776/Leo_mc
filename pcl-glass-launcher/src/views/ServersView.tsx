@@ -1,3 +1,4 @@
+import {relayPathLabel,useRelayStatus} from "../relayStatus";
 import { t } from "../locale";
 import {cloud,useSession} from "../auth";
 import { useState,useEffect } from "react";
@@ -21,17 +22,8 @@ export function ServersView({connect}:{connect:(address:string)=>void}) {
   const [busy,setBusy]=useState(false);
   const [remoteOpen, setRemoteOpen] = useState(false);
   const [port, setPort] = useState("");
-  const [relayState, setRelayState] = useState<{code:string;requests:string[]}>({code:"",requests:[]});
+  const relayState = useRelayStatus();
   const [relayNote, setRelayNote] = useState("");
-  useEffect(() => {
-    const relay = window.lml?.relay;
-    if (!relay) return;
-    let active = true;
-    const refresh = () => relay("status").then(status => { if (active) setRelayState(status); }).catch(() => {});
-    void refresh();
-    const timer = setInterval(refresh, 650);
-    return () => { active = false; clearInterval(timer); };
-  }, []);
   async function remote(action:string, value?:string|number) {
     const relay = window.lml?.relay;
     if (!relay || busy) return;
@@ -39,7 +31,6 @@ export function ServersView({connect}:{connect:(address:string)=>void}) {
     setRelayNote("");
     try {
       const result = await relay(action,value);
-      setRelayState(await relay("status"));
       if (action === "start") setRemoteOpen(false);
       if (action === "join") {
         setJoinOpen(false);
@@ -78,12 +69,14 @@ export function ServersView({connect}:{connect:(address:string)=>void}) {
           <p><strong>{relayState.code}</strong></p>
           <Button onClick={() => copy(relayState.code)}>複製邀請碼</Button>
           <Button disabled={busy} onClick={() => remote("stop")}>停止分享</Button>
+          {relayState.paths.length > 0 && <p aria-live="polite">{relayState.paths.map(path => relayPathLabel[path]).join("、")}</p>}
           {relayState.requests.map((id, index) => <div key={id} style={{marginTop:12}}>
             <span>遠端連線請求 {index + 1}　</span>
             <Button disabled={busy} variant="filled" onClick={() => remote("accept", id)}>允許</Button>
             <Button disabled={busy} onClick={() => remote("decline", id)}>拒絕</Button>
           </div>)}
         </> : <Button disabled={busy || !window.lml?.relay} onClick={() => {setRelayNote("");setRemoteOpen(true);}}>分享本機世界</Button>}
+        {relayState.guestPath && <p aria-live="polite">加入房間 · {relayPathLabel[relayState.guestPath]}</p>}
         <p role="status">{relayNote}</p>
       </Card>
       <Card>

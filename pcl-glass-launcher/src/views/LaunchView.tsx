@@ -1,3 +1,4 @@
+import {relayPathLabel,useRelayStatus} from "../relayStatus";
 import { t } from "../locale";
 import { useEffect, useRef, useState } from "react";
 import { Button, Progress, Select, Slider, Spinner } from "@glisse";
@@ -11,6 +12,7 @@ import {
 import type { ViewKey } from "../App";
 
 export function LaunchView({ onNavigate, server,clearServer }: {server:string;clearServer:()=>void; onNavigate: (v: ViewKey) => void }) {
+  const {guestPath} = useRelayStatus();
   const state = useLauncherStore();
   const installed = state.versions.filter((v) => v.installed);
   const account = state.accounts.find((a) => a.selected) ?? state.accounts[0];
@@ -92,7 +94,7 @@ export function LaunchView({ onNavigate, server,clearServer }: {server:string;cl
 
       <div className="play-columns">
         <div className="play-primary">
-          {server&&<div className="play-panel" style={{overflowWrap:"anywhere"}}>啟動後連線至 {server}　<Button onClick={clearServer}>取消連線</Button></div>}
+          {server&&<div className="play-panel" style={{overflowWrap:"anywhere"}}>啟動後連線至 {server}　{server.startsWith("127.0.0.1:") && guestPath && <span aria-live="polite">{relayPathLabel[guestPath]}　</span>}<Button onClick={clearServer}>取消連線</Button></div>}
           <section className="play-panel play-instance">
             <span className="instance-icon"><CubeIcon width={25} height={25}/></span>
             <div className="play-instance-copy"><h2>{version?.label ?? t("選擇實例")}</h2><p>{version?.loader === "vanilla" ? t("原版") : version?.loader}</p></div>
