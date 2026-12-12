@@ -1,3 +1,4 @@
+import {ContributionPanel} from "../components/ContributionPanel";
 import { languages, setLocale, t, useLocale, type Locale } from "../locale";
 
 import { Button, Dialog, Glass, Input, SegmentedControl, Select, Slider, Stepper, Switch } from "@glisse";
@@ -33,6 +34,7 @@ export function SettingsView() {
 
   return (
     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, alignItems: "start" }}>
+      <ContributionPanel />
       <Card>
         <SectionTitle title={t("Java 与内存")} sub={t("按游戏版本自动匹配 8 / 17 / 21")} />
         <Row label={t("自动检测 Java")} desc="由启动器识别并绑定最合适的运行环境"

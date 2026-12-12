@@ -1,6 +1,6 @@
 const origins = ["https://leomc.leoapp.cc.cd", "https://leo-minecraft-launcher.deephouse64.chatgpt.site"];
 async function siteFetch(path, options={}) {
-  if (!/^\/(api\/(cloud\/(?:health|register|login|logout|pull|push|rooms|create|join|leave|status)|releases|notice\?channel=launcher)|download\/[a-f0-9]{64})$/.test(path)) throw Error("無效的官網路徑");
+  if (!/^\/(api\/(cloud\/(?:health|register|login|logout|pull|push|rooms|create|join|leave|status|relay-ticket|volunteer-ticket)|releases|notice\?channel=launcher)|download\/[a-f0-9]{64})$/.test(path)) throw Error("無效的官網路徑");
   let last;
   for (const origin of origins) {
     const url = origin + path;

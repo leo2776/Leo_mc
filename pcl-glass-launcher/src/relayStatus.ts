@@ -5,6 +5,9 @@ export const relayPathLabel: Record<string,string> = {
   approval: "等待房主允許",
   testing: "正在測試直連",
   direct: "已直連",
+  volunteer: "使用贊助節點",
+  "finding-volunteer": "正在尋找贊助節點",
+  official: "使用官網中繼",
   relay: "使用 Loca.lt 中繼",
 };
 

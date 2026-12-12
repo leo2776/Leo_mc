@@ -19,7 +19,8 @@ declare global {
   interface Window {
     lml?: {
       cloud:(op:string,body:unknown,token?:string)=>Promise<any>;
-      relay:(action:string,value?:string|number)=>Promise<any>;
+      volunteer:(action:"status"|"start"|"stop"|"ranking",input?:{mib:number;ticket:string})=>Promise<any>;
+      relay:(action:string,value?:string|number|{port?:number;code?:string;mode:"auto"|"official";ticket?:string|null})=>Promise<any>;
       cloudKey:(value:string,seal:boolean)=>Promise<string>;
       notice: () => Promise<{message:string;kind:string}|null>;
       checkUpdate: () => Promise<{current:string; supported:boolean; available:string|null}>;

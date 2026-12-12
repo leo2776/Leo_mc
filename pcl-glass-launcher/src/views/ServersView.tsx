@@ -7,7 +7,7 @@ import { actions, useLauncherStore } from "../data/store";
 import { Card, SectionTitle } from "../components/ui";
 import { PlusIcon, TrashIcon, ServerIcon, UsersIcon } from "../icons";
 
-export function ServersView({connect}:{connect:(address:string)=>void}) {
+export function ServersView({connect,websiteInvite}:{connect:(address:string)=>void;websiteInvite?:string}) {
   const state = useLauncherStore();
   const [addOpen, setAddOpen] = useState(false);
   const [name, setName] = useState("");
@@ -17,6 +17,13 @@ export function ServersView({connect}:{connect:(address:string)=>void}) {
   const [roomCode, setRoomCode] = useState("");
   const [hostOpen, setHostOpen] = useState(false);
   const session=useSession();
+  const [mode,setMode] = useState<"auto"|"official">("auto");
+  useEffect(() => {
+    if (!websiteInvite) return;
+    setRoomCode(websiteInvite);
+    setMode("official");
+    setJoinOpen(true);
+  },[websiteInvite]);
   const [rooms,setRooms]=useState<{name:string;address:string;code:string;members:string[];host:boolean;until:number}[]>([]);
   const [feedback,setFeedback]=useState("");
   const [busy,setBusy]=useState(false);
@@ -24,13 +31,14 @@ export function ServersView({connect}:{connect:(address:string)=>void}) {
   const [port, setPort] = useState("");
   const relayState = useRelayStatus();
   const [relayNote, setRelayNote] = useState("");
-  async function remote(action:string, value?:string|number) {
+  async function remote(action:string, value?:Parameters<NonNullable<typeof window.lml>["relay"]>[1]) {
     const relay = window.lml?.relay;
     if (!relay || busy) return;
     setBusy(true);
     setRelayNote("");
     try {
       const result = await relay(action,value);
+      if (action === "website-link") setRelayNote("已開啟官網邀請連結支援");
       if (action === "start") setRemoteOpen(false);
       if (action === "join") {
         setJoinOpen(false);
@@ -68,6 +76,7 @@ export function ServersView({connect}:{connect:(address:string)=>void}) {
         {relayState.code ? <>
           <p><strong>{relayState.code}</strong></p>
           <Button onClick={() => copy(relayState.code)}>複製邀請碼</Button>
+          <Button onClick={() => copy("https://leomc.leoapp.cc.cd/join?code="+relayState.code)}>複製官網加入連結</Button>
           <Button disabled={busy} onClick={() => remote("stop")}>停止分享</Button>
           {relayState.paths.length > 0 && <p aria-live="polite">{relayState.paths.map(path => relayPathLabel[path]).join("、")}</p>}
           {relayState.requests.map((id, index) => <div key={id} style={{marginTop:12}}>
@@ -76,6 +85,7 @@ export function ServersView({connect}:{connect:(address:string)=>void}) {
             <Button disabled={busy} onClick={() => remote("decline", id)}>拒絕</Button>
           </div>)}
         </> : <Button disabled={busy || !window.lml?.relay} onClick={() => {setRelayNote("");setRemoteOpen(true);}}>分享本機世界</Button>}
+        <Button disabled={busy || !window.lml?.relay} onClick={() => remote("website-link")}>允許官網邀請開啟 LML</Button>
         {relayState.guestPath && <p aria-live="polite">加入房間 · {relayPathLabel[relayState.guestPath]}</p>}
         <p role="status">{relayNote}</p>
       </Card>
@@ -130,21 +140,23 @@ export function ServersView({connect}:{connect:(address:string)=>void}) {
       </Modal>
 
       <Modal open={remoteOpen} onOpenChange={setRemoteOpen} size="sm" title="分享本機世界"
-        footer={<Button disabled={busy || !/^\d{4,5}$/.test(port)} onClick={() => remote("start", Number(port))}>
+        footer={<Button disabled={busy || !/^\d{4,5}$/.test(port) || (mode === "official" && !session?.token)} onClick={() => remote("start", {port:Number(port),mode,ticket:session?.token})}>
           {busy ? "正在驗證通道" : "建立邀請碼"}
         </Button>}>
         <Input aria-label="本機連接埠" placeholder="例如 25565" value={port} onValueChange={setPort} />
-        <p>分享期間請保持啟動器開啟。朋友連線時，需要在這裡允許請求。</p>
+        <ConnectionMode mode={mode} setMode={setMode} disabled={busy} />
+        <p>{mode === "official" && !session?.token ? "請登入 LML 後建立官網中繼房間。" : "分享時請保持 LML 開啟。朋友連線時，請允許請求。"}</p>
         <p role="status">{relayNote}</p>
       </Modal>
       <Modal open={joinOpen} onOpenChange={setJoinOpen} size="sm" title="加入房間"
         footer={<Button disabled={busy || !roomCode.trim()} onClick={() => {
           const code = roomCode.trim().toLowerCase();
-          if (code.startsWith("leo-sub-")) void remote("join",code);
+          if (code.startsWith("leo-sub-")) void remote("join",{code,mode});
           else if (online) void room("join",roomCode);
           else setFeedback("官網房間碼需要登入後使用");
         }}>加入</Button>}>
         <Input aria-label="房間碼" placeholder="leo-sub-xxxxxx 或官網房間碼" value={roomCode} onValueChange={setRoomCode} />
+        {roomCode.trim().toLowerCase().startsWith("leo-sub-") && <ConnectionMode mode={mode} setMode={setMode} disabled={busy} />}
         <p>啟動遊戲後，請房主在 LML 允許連線。</p>
         <p role="status">{relayNote || feedback}</p>
       </Modal>
@@ -160,4 +172,11 @@ export function ServersView({connect}:{connect:(address:string)=>void}) {
         </>} />
     </div>
   );
+}
+
+function ConnectionMode({mode,setMode,disabled}:{mode:"auto"|"official";setMode:(value:"auto"|"official")=>void;disabled:boolean}) {
+  return <div role="group" aria-label="連線方式" style={{display:"flex",gap:8,marginTop:12}}>
+    <Button disabled={disabled} aria-pressed={mode==="auto"} variant={mode==="auto"?"filled":"glass"} onClick={()=>setMode("auto")}>自動</Button>
+    <Button disabled={disabled} aria-pressed={mode==="official"} variant={mode==="official"?"filled":"glass"} onClick={()=>setMode("official")}>只走官網</Button>
+  </div>;
 }

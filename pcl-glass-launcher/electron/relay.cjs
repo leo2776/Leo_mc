@@ -2,8 +2,10 @@ const http = require("node:http");
 const net = require("node:net");
 const { allocateTunnel } = require("./loca-tunnel.cjs");
 const { randomBytes } = require("node:crypto");
-const { WebSocket, WebSocketServer, createWebSocketStream } = require("ws");
+const { WebSocket, WebSocketServer } = require("ws");
 
+const { officialRelay, officialSocket, allocateOfficial, expectControl } = require("./official-tunnel.cjs");
+const {getAssignment,connectVolunteer,receipt}=require("./volunteer.cjs");
 const { createDirect, maxControl } = require("./direct.cjs");
 
 const invitePattern = /^leo-sub-[0-9a-f]{6}$/;
@@ -12,12 +14,51 @@ const listen = (server) => new Promise((resolve, reject) => {
   server.listen(0, "127.0.0.1", () => resolve(server.address().port));
 });
 
-function bridge(ws, socket) {
-  const stream = createWebSocketStream(ws);
-  const close = () => { stream.destroy(); socket.destroy(); };
-  stream.on("error", close).on("close", close);
-  socket.on("error", close).on("close", close);
-  stream.pipe(socket).pipe(stream);
+function bridge(ws, socket, count) {
+  const close=()=>{
+    socket.destroy();
+    if(ws.readyState===WebSocket.OPEN || ws.readyState===WebSocket.CONNECTING)ws.terminate();
+  };
+  ws.once("close",close);
+  ws.once("error",close);
+  socket.once("close",close);
+  socket.once("error",close);
+  ws.on("message",(bytes,binary)=>{
+    // Control messages can still be in flight when the data route changes.
+    if(!binary||socket.destroyed)return;
+    if(!socket.write(bytes,error=>{if(error)close();else count?.(bytes.length);})){
+      ws.pause();
+      socket.once("drain",()=>{if(ws.readyState===WebSocket.OPEN)ws.resume();});
+    }
+  });
+  socket.on("data",bytes=>{
+    if(ws.readyState!==WebSocket.OPEN){close();return;}
+    socket.pause();
+    ws.send(bytes,{binary:true},error=>{
+      if(error){close();return;}
+      count?.(bytes.length);
+      if(!socket.destroyed)socket.resume();
+    });
+  });
+  socket.resume();
+}
+
+function trackVolunteer(socket,assignment,side) {
+  let bytes=0;
+  let reported=0;
+  let inflight=false;
+  const send=()=>{
+    if(inflight||reported===bytes)return;
+    inflight=true;
+    const snapshot=bytes;
+    receipt(assignment.id,side,assignment.key,snapshot).then(result=>{
+      if(result.ok)reported=snapshot;
+    }).catch(()=>{}).finally(()=>{inflight=false;});
+  };
+  const timer=setInterval(send,7000);
+  timer.unref();
+  socket.once("close",()=>{clearInterval(timer);send();});
+  return length=>{bytes+=length;};
 }
 
 function openSocket(url) {
@@ -37,7 +78,7 @@ function readControl(data, binary) {
   try { return JSON.parse(data.toString()); } catch { return null; }
 }
 
-function createRelay({ allocate = allocateTunnel, fetchProbe = fetch, directOptions, directTimeout = 5500 } = {}) {
+function createRelay({ allocate = allocateTunnel, fetchProbe = fetch, officialAllocate = allocateOfficial, socketFactory = openSocket, requestVolunteer = getAssignment, volunteerSocket = connectVolunteer, directOptions, directTimeout = 5500 } = {}) {
   let host;
   let guest;
   let starting = false;
@@ -53,6 +94,7 @@ function createRelay({ allocate = allocateTunnel, fetchProbe = fetch, directOpti
     current.server.closeAllConnections();
     current.server.close();
     current.tunnel?.close();
+    current.official?.close();
   }
 
   function stopGuest() {
@@ -63,8 +105,10 @@ function createRelay({ allocate = allocateTunnel, fetchProbe = fetch, directOpti
     current.server.close();
   }
 
-  async function start(port) {
+  async function start(port, mode = "auto", token = "", volunteerTicket) {
     if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error("請輸入有效的 Minecraft 本機連接埠");
+    if (!["auto","official"].includes(mode)) throw Error("無效的連線方式");
+    if (mode === "official" && !token) throw Error("官網中繼需要先登入 LML");
     if (host || starting) throw Error("已在建立或分享房間");
     starting = true;
     try {
@@ -77,23 +121,25 @@ function createRelay({ allocate = allocateTunnel, fetchProbe = fetch, directOpti
       for (let attempt = 0; attempt < 3; attempt++) {
         const code = "leo-sub-" + randomBytes(3).toString("hex");
         const challenge = randomBytes(24).toString("hex");
+        const officialPath = "/minecraft-" + randomBytes(16).toString("hex");
         const server = http.createServer((req, res) => {
           res.setHeader("Cache-Control", "no-store");
           if (req.method !== "GET" || req.url !== "/health") { res.writeHead(404).end(); return; }
           res.end(challenge);
         });
         const ws = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
-        const current = { code, server, ws, requests: new Map(), approved: new Set(), routes: new Map(), directTargets: new Set() };
+        const current = { code, server, ws, volunteerTicket, requests: new Map(), approved: new Set(), routes: new Map(), directTargets: new Set() };
         host = current;
         server.on("upgrade", (req, socket, head) => {
-          const modern = req.url === "/minecraft-v2";
+          const official = req.url === officialPath;
+          const modern = official || req.url === "/minecraft-v2";
           if ((!modern && req.url !== "/minecraft") || !current.ready || host !== current || ws.clients.size + current.directTargets.size >= 8) {
             socket.destroy();
             return;
           }
           ws.handleUpgrade(req, socket, head, peer => {
             const id = randomBytes(8).toString("hex");
-            const request = { peer, port, modern, current, id, timer: setTimeout(() => peer.terminate(), 45000) };
+            const request = { peer, port, modern, official, current, id, timer: setTimeout(() => peer.terminate(), 45000) };
             const enqueue = () => current.requests.set(id, request);
             peer.on("error", () => peer.terminate());
             peer.on("close", () => {
@@ -116,6 +162,31 @@ function createRelay({ allocate = allocateTunnel, fetchProbe = fetch, directOpti
         });
         try {
           const localPort = await listen(server);
+          if (token) {
+            try {
+              current.official = await officialAllocate({port:localPort,subdomain:code,token,connectedPath:officialPath});
+              if (host !== current) { current.official.close(); throw Error("房間已關閉"); }
+              current.official.on("close", () => {
+                if (host === current && !current.tunnel) stopHost();
+              });
+              current.ready = true;
+              if (mode === "auto") {
+                // When available, publish the same code to older LML clients.
+                void allocate({port:localPort,subdomain:code}).then(tunnel => {
+                  if (host !== current || new URL(tunnel.url).hostname !== code + ".loca.lt") {
+                    tunnel.close();
+                    return;
+                  }
+                  current.tunnel = tunnel;
+                  tunnel.on("error", () => tunnel.close());
+                  tunnel.on("close", () => { current.tunnel = null; if (host === current && !current.official) stopHost(); });
+                }).catch(() => {});
+              }
+              return code;
+            } catch (error) {
+              if (mode === "official" || host !== current) throw error;
+            }
+          }
           current.tunnel = await allocate({ port: localPort, subdomain: code });
           if (host !== current) { current.tunnel.close(); throw Error("房間已關閉"); }
           current.tunnel.on("error", () => { if (host === current) stopHost(); });
@@ -138,7 +209,7 @@ function createRelay({ allocate = allocateTunnel, fetchProbe = fetch, directOpti
         } catch (error) {
           if (host !== current) throw error;
           stopHost();
-          if (attempt === 2) throw Error("無法建立 Loca.lt 通道：" + error.message);
+          if (attempt === 2) throw Error("無法建立分享通道：" + error.message);
         }
       }
     } finally { starting = false; }
@@ -168,7 +239,7 @@ function createRelay({ allocate = allocateTunnel, fetchProbe = fetch, directOpti
           }, false);
         } else {
           peer.send("ready");
-          current.routes.set(id, mode);
+          current.routes.set(id, request.official ? "official" : mode);
           bridge(peer, target);
         }
       } catch { peer.terminate(); }
@@ -183,10 +254,67 @@ function createRelay({ allocate = allocateTunnel, fetchProbe = fetch, directOpti
     if (current.approved.size < 64) current.approved.add(key);
     current.routes.set(id, "testing");
     let direct;
-    const timeout = setTimeout(() => peer.terminate(), 12000);
+    let offer;
+    let volunteer;
+    let nodeReady=false;
+    let guestReady=false;
+    let selecting=false;
+    let committed=false;
+    const cancelVolunteer=()=>{volunteer?.terminate();volunteer=null;nodeReady=false;};
+    const timeout = setTimeout(() => peer.terminate(), 32000);
+    const fallback=()=>{
+      if(committed)return;
+      committed=true;
+      clearTimeout(timeout);
+      peer.off("message",onSignal);
+      cancelVolunteer();
+      direct?.close();
+      sendControl(peer,{type:"relay"});
+      attachTarget(request,"relay");
+    };
+    async function offerVolunteer(){
+      if(selecting||committed)return;
+      selecting=true;
+      try{
+        offer=await requestVolunteer(await current.volunteerTicket());
+        if(committed||peer.readyState!==WebSocket.OPEN)return;
+        if(!offer){fallback();return;}
+        volunteer=volunteerSocket({...offer,role:"host",key:offer.host});
+        volunteer.on("error",()=>{if(!committed)fallback();});
+        volunteer.once("close",()=>{if(!committed)fallback();});
+        expectControl(volunteer,"ready",8500,()=>{nodeReady=true;if(guestReady)commitVolunteer();}).catch(fallback);
+        sendControl(peer,{type:"volunteer-offer",url:offer.url,id:offer.id,key:offer.guest});
+      }catch{fallback();}
+    }
+    function commitVolunteer(){
+      if(committed||!nodeReady||volunteer?.readyState!==WebSocket.OPEN){fallback();return;}
+      committed=true;
+      clearTimeout(timeout);
+      peer.off("message",onSignal);
+      const transport=volunteer;
+      const target=net.connect(request.port,"127.0.0.1");
+      target.pause();
+      target.on("error",()=>{transport.terminate();peer.terminate();});
+      target.once("close",()=>{current.directTargets.delete(target);current.routes.delete(id);transport.terminate();});
+      transport.once("close",()=>target.destroy());
+      peer.once("close",()=>{if(!request.detached)target.destroy();});
+      target.once("connect",()=>{
+        if(transport.readyState!==WebSocket.OPEN||peer.readyState!==WebSocket.OPEN){target.destroy();return;}
+        request.detached=true;
+        current.directTargets.add(target);
+        current.routes.set(id,"volunteer");
+        bridge(transport,target,trackVolunteer(target,{id:offer.id,key:offer.host},"host"));
+        sendControl(peer,{type:"volunteer-confirm"});
+      });
+    }
     const onSignal = (data, binary) => {
       const event = readControl(data, binary);
       if (!event) { peer.close(1008); return; }
+      if(event.type==="select-volunteer"){
+        if(current.volunteerTicket)void offerVolunteer();else fallback();
+        return;
+      }
+      if(event.type==="volunteer-ready"){guestReady=true;if(nodeReady)commitVolunteer();return;}
       if (event.type === "select-direct" || event.type === "select-relay") {
         const useDirect = event.type === "select-direct" && direct?.verified();
         clearTimeout(timeout);
@@ -195,9 +323,7 @@ function createRelay({ allocate = allocateTunnel, fetchProbe = fetch, directOpti
           sendControl(peer, { type: "direct" });
           attachTarget(request, "direct", direct);
         } else {
-          direct?.close();
-          sendControl(peer, { type: "relay" });
-          attachTarget(request, "relay");
+          fallback();
         }
         return;
       }
@@ -214,9 +340,9 @@ function createRelay({ allocate = allocateTunnel, fetchProbe = fetch, directOpti
         direct?.receive(event);
       } catch { sendControl(peer, { type: "unavailable" }); }
     };
-    peer.once("close", () => { clearTimeout(timeout); if (!request.detached) direct?.close(); });
+    peer.once("close", () => { clearTimeout(timeout); if (!request.detached) { direct?.close();cancelVolunteer(); } });
     peer.on("message", onSignal);
-    sendControl(peer, { type: "approved" });
+    sendControl(peer, { type: "approved", volunteer:!!current.volunteerTicket });
   }
 
   function decide(id, accept) {
@@ -231,7 +357,7 @@ function createRelay({ allocate = allocateTunnel, fetchProbe = fetch, directOpti
   }
 
   function connectGuest(current, socket) {
-    const ws = openSocket("wss://" + current.code + ".loca.lt/minecraft-v2");
+    const ws = current.official ? officialSocket("guest", current.code) : socketFactory("wss://" + current.code + ".loca.lt/minecraft-v2");
     const deadline = setTimeout(() => ws.terminate(), 55000);
     let direct;
     let selected = false;
@@ -239,19 +365,45 @@ function createRelay({ allocate = allocateTunnel, fetchProbe = fetch, directOpti
     let approved = false;
     let waitingForRelay = false;
     let connectedDirect = false;
+    let volunteerEligible=false;
+    let tryingVolunteer=false;
+    let volunteer;
+    let volunteerOffer;
+    let volunteerDeadline;
+    const fallbackVolunteer=()=>{
+      if(!tryingVolunteer)return;
+      tryingVolunteer=false;
+      clearTimeout(volunteerDeadline);
+      volunteer?.terminate();
+      volunteer=null;
+      sendControl(ws,{type:"select-relay"});
+    };
     const select = mode => {
       if (selected) return;
       selected = true;
       clearTimeout(negotiation);
-      sendControl(ws, { type: "select-" + mode });
+      if (mode==="relay" && volunteerEligible && current.mode==="auto") {
+        tryingVolunteer=true;
+        current.path="finding-volunteer";
+        sendControl(ws,{type:"select-volunteer"});
+        volunteerDeadline=setTimeout(fallbackVolunteer,13500);
+      } else sendControl(ws, { type: "select-" + mode });
       if (mode === "relay") direct?.close();
     };
     current.path = "approval";
-    ws.once("open", () => sendControl(ws, { type: "hello", key: current.key }));
+    const hello = () => sendControl(ws, { type: "hello", key: current.key });
+    if (current.official) {
+      expectControl(ws, "paired", 16000).then(() => {
+        ws.on("message", onSignal);
+        hello();
+      }).catch(() => socket.destroy());
+    } else ws.once("open", hello);
     socket.on("error", () => socket.destroy());
     socket.once("close", () => {
       clearTimeout(negotiation);
       clearTimeout(deadline);
+      clearTimeout(volunteerDeadline);
+      volunteer?.terminate();
       direct?.close();
       current.sockets.delete(socket);
       if (!current.sockets.size) current.path = "idle";
@@ -263,7 +415,7 @@ function createRelay({ allocate = allocateTunnel, fetchProbe = fetch, directOpti
       if (waitingForRelay && !binary && data.toString() === "ready") {
         clearTimeout(deadline);
         ws.off("message", onSignal);
-        current.path = "relay";
+        current.path = current.official ? "official" : "relay";
         bridge(ws, socket);
         return;
       }
@@ -271,7 +423,9 @@ function createRelay({ allocate = allocateTunnel, fetchProbe = fetch, directOpti
       if (!event) { ws.terminate(); return; }
       if (event.type === "approved" && !approved) {
         approved = true;
+        volunteerEligible=event.volunteer===true;
         current.path = "testing";
+        if (current.mode === "official") { select("relay"); return; }
         negotiation = setTimeout(() => select("relay"), directTimeout);
         try {
           direct = createDirect({
@@ -293,7 +447,32 @@ function createRelay({ allocate = allocateTunnel, fetchProbe = fetch, directOpti
         } catch { select("relay"); }
         return;
       }
+      if(event.type==="volunteer-offer" && tryingVolunteer){
+        try {
+          volunteerOffer=event;
+          volunteer=volunteerSocket({...event,role:"guest"});
+          volunteer.on("error",fallbackVolunteer);
+          volunteer.once("close",fallbackVolunteer);
+          expectControl(volunteer,"ready",8500,()=>sendControl(ws,{type:"volunteer-ready"})).catch(fallbackVolunteer);
+        }catch{fallbackVolunteer();}
+        return;
+      }
+      if(event.type==="volunteer-confirm" && tryingVolunteer && volunteer?.readyState===WebSocket.OPEN){
+        tryingVolunteer=false;
+        clearTimeout(volunteerDeadline);
+        clearTimeout(deadline);
+        ws.off("message",onSignal);
+        connectedDirect=true;
+        current.path="volunteer";
+        bridge(volunteer,socket,trackVolunteer(socket,volunteerOffer,"guest"));
+        ws.close();
+        return;
+      }
       if (event.type === "relay" && selected) {
+        tryingVolunteer=false;
+        clearTimeout(volunteerDeadline);
+        volunteer?.terminate();
+        volunteer=null;
         direct?.close();
         waitingForRelay = true;
         return;
@@ -302,11 +481,20 @@ function createRelay({ allocate = allocateTunnel, fetchProbe = fetch, directOpti
       if (event.type === "unavailable") select("relay");
       else try { direct?.receive(event); } catch { select("relay"); }
     };
-    ws.on("message", onSignal);
+    if (!current.official) ws.on("message", onSignal);
   }
 
-  async function join(code) {
+  async function join(code, mode = "auto") {
     if (typeof code !== "string" || !invitePattern.test(code)) throw Error("邀請碼格式為 leo-sub-xxxxxx");
+    if (!["auto","official"].includes(mode)) throw Error("無效的連線方式");
+    const probe = await fetchProbe("https://" + officialRelay + "/room/live/" + code, {
+      headers: { "User-Agent": "LeoLauncher" },
+      redirect: "error",
+      signal: AbortSignal.timeout(mode==="official" ? 8500 : 6500),
+    }).catch(() => null);
+    const official = probe?.ok === true;
+    if (!official && mode === "official") throw Error("官網找不到這個房間，請確認分享狀態");
+    if (!official) {
     const response = await fetchProbe("https://" + code + ".loca.lt/health", {
       headers: { "User-Agent": "LeoLauncher" },
       redirect: "error",
@@ -315,8 +503,9 @@ function createRelay({ allocate = allocateTunnel, fetchProbe = fetch, directOpti
     if (!response?.ok || !/^[a-f0-9]{48}$/.test(await response.text())) {
       throw Error("房間沒有回應，請確認邀請碼與房主目前的分享狀態");
     }
+    }
     stopGuest();
-    const current = { code, key: randomBytes(24).toString("hex"), sockets: new Set(), path: "idle" };
+    const current = { code, official, mode, key: randomBytes(24).toString("hex"), sockets: new Set(), path: "idle" };
     current.server = net.createServer(socket => {
       if (current.sockets.size >= 4) { socket.destroy(); return; }
       socket.pause();

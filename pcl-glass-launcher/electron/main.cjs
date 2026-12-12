@@ -89,17 +89,89 @@ const updater = require("./updater.cjs").createUpdater({
 });
 
 const relay = require("./relay.cjs").createRelay();
-app.on("before-quit", () => { relay.stopHost(); relay.stopGuest(); });
+function parseInvite(args) {
+  const invite=args.find(arg=>/^lml:\/\/join\/(?:leo-sub-[a-f0-9]{6}|[a-f0-9]{12})\/?$/i.test(arg));
+  return invite ? new URL(invite).pathname.replaceAll("/","").toLowerCase() : "";
+}
+let websiteInvite=parseInvite(process.argv);
+let volunteer;
+let volunteerStarting=false;
+let volunteerStopRequested=false;
+async function ticketFor(operation,ticket){
+  if(typeof ticket!=="string" || !ticket || ticket.length>2048)throw Error("請先登入 LML");
+  const safeStorage=require("electron").safeStorage;
+  const token=safeStorage.decryptString(Buffer.from(ticket,"base64"));
+  const response=await require("./site.cjs").siteFetch("/api/cloud/"+operation,{
+    method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:"{}",
+  });
+  const data=await response.json();
+  if(!response.ok||!data.ticket)throw Error(data.error||"中繼票證暫時無法取得");
+  return data.ticket;
+}
+app.on("before-quit", () => {
+  volunteerStopRequested=true;
+  volunteer?.stop();
+  relay.stopHost(); relay.stopGuest();
+});
 
 function registerIpc() {
+  ipcMain.handle("volunteer:request",async(event,action,input)=>{
+    if(event.sender!==win?.webContents || event.senderFrame?.url!==launcherOrigin+"/")throw Error("無效請求");
+    if(action==="ranking"){
+      const response=await fetch("https://relay.leoapp.cc.cd/volunteer/ranking",{signal:AbortSignal.timeout(5500),redirect:"error"});
+      if(!response.ok)throw Error("排行榜暫時無法讀取");
+      return response.json();
+    }
+    if(action==="start"){
+      const mib=input?.mib;
+      if(!Number.isInteger(mib)||mib<1||mib>102400)throw Error("流量上限請填 1 到 102400 MiB");
+      if(volunteerStarting||volunteer?.status().accepting)throw Error("已開啟贊助流量");
+      volunteerStarting=true;
+      volunteerStopRequested=false;
+      try{
+        const ticket=await ticketFor("volunteer-ticket",input.ticket);
+        volunteer?.stop();
+        const next=await require("./volunteer.cjs").startVolunteer(mib*1048576,ticket);
+        if(volunteerStopRequested){next.stop();return next.status();}
+        volunteer=next;
+        return volunteer.status();
+      }finally{volunteerStarting=false;}
+    }
+    if(action==="stop"){volunteerStopRequested=true;volunteer?.stop();}
+    else if(action!=="status")throw Error("無效操作");
+    return volunteer?.status()||null;
+  });
   ipcMain.handle("relay:room", async (event, action, value) => {
     if (event.sender !== win?.webContents || event.senderFrame?.url !== launcherOrigin + "/") {
       throw Error("無效請求");
     }
     switch (action) {
-      case "start": return relay.start(value);
-      case "join": return relay.join(value);
+      case "start": {
+        if (typeof value === "number") return relay.start(value);
+        let relayTicket="";
+        if(value?.ticket){
+          try{relayTicket=await ticketFor("relay-ticket",value.ticket);}
+          catch(error){if(value?.mode==="official")throw error;}
+        }
+        const getVolunteerTicket=value?.mode==="auto" && relayTicket
+          ? ()=>ticketFor("volunteer-ticket",value.ticket)
+          : undefined;
+        return relay.start(value?.port,value?.mode,relayTicket,getVolunteerTicket);
+      }
+      case "join": return typeof value === "string" ? relay.join(value) : relay.join(value?.code,value?.mode);
       case "status": return relay.status();
+      case "website-link": {
+        const executable=process.env.PORTABLE_EXECUTABLE_FILE;
+        if (!app.isPackaged || !executable || !app.setAsDefaultProtocolClient("lml",executable)) {
+          throw Error("此視窗無法開啟官網連結支援，請用便攜版 EXE 啟動");
+        }
+        return true;
+      }
+      case "website-invite": {
+        const invite=websiteInvite;
+        websiteInvite="";
+        return invite;
+      }
       case "stop": return relay.stopHost();
       case "accept": return relay.decide(value, true);
       case "decline": return relay.decide(value, false);
@@ -259,8 +331,9 @@ const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  app.on("second-instance", () => {
-    if (win) win.focus();
+  app.on("second-instance", (_event,args) => {
+    websiteInvite=parseInvite(args) || websiteInvite;
+    if (win) { win.show(); win.focus(); }
   });
 
   app.whenReady().then(()=>{protocol.handle("leo",serveLauncher);return createWindow();}).catch(error=>{require("electron").dialog.showErrorBox("LeoLauncher",error.message);app.quit();});

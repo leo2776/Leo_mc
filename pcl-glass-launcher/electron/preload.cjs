@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("lml", {
   cloud:(op,body,token)=>ipcRenderer.invoke("cloud:request",op,body,token),
+  volunteer:(action,input)=>ipcRenderer.invoke("volunteer:request",action,input),
   relay:(action,value)=>ipcRenderer.invoke("relay:room",action,value),
   cloudKey:(value,seal)=>ipcRenderer.invoke("cloud:key",value,seal),
   notice: () => ipcRenderer.invoke("site:notice"),

@@ -60,6 +60,18 @@ export default function App() {
   const [toolboxEffect, setToolboxEffect] = useState<ToolboxEffect | null>(null);
   const [server,setServer]=useState("");
   const [view, setView] = useState<ViewKey>("home");
+  const [websiteInvite,setWebsiteInvite]=useState("");
+  useEffect(()=>{
+    if(!session || !wizardDone || !window.lml?.relay)return;
+    let active=true;
+    const look=()=>window.lml!.relay("website-invite").then(invite=>{
+      if(active&&invite){setWebsiteInvite(invite);setView("servers");}
+    }).catch(()=>{});
+    void look();
+    const timer=setInterval(look,1000);
+    return ()=>{active=false;clearInterval(timer);};
+  },[!!session,wizardDone]);
+
   const state = useLauncherStore();
   const locale=useLocale();
   const [notice,setNotice]=useState<{message:string;kind:string}|null>(null);
@@ -150,7 +162,7 @@ export default function App() {
               {view === "mods" && <ModsView onNavigate={() => setView("download")} />}
               {view === "skins" && <SkinsView />}
               {view === "accounts" && <AccountsView />}
-              {view === "servers" && <ServersView connect={address=>{setServer(address);setView("launch")}} />}
+              {view === "servers" && <ServersView websiteInvite={websiteInvite} connect={address=>{setServer(address);setView("launch")}} />}
               {view === "sync" && <SyncView />}
               {view === "toolbox" && <ToolboxView onPrank={setToolboxEffect} />}
               <div hidden={view !== "settings"}><UpdatePanel /></div>
