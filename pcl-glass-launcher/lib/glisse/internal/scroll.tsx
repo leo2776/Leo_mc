@@ -115,7 +115,7 @@ export function soften(id: string, foot = false): { filter: SVGElement; fit(band
  * over its bottom. Rendered after the view, inside the `.lg-scroll` around
  * it.
  */
-export function ScrollEdges({ view, bar = false, foot = false }: { view: RefObject<HTMLElement | null>; bar?: boolean; foot?: boolean }): ReactNode {
+export function ScrollEdges({ view, bar = false, foot = false }: { view: RefObject<HTMLElement>; bar?: boolean; foot?: boolean }): ReactNode {
   useEffect(() => {
     const element = view.current;
     const around = element?.parentElement;

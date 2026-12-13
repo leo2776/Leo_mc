@@ -31,7 +31,7 @@ export const stretches = (el: Element): boolean => getComputedStyle(el).getPrope
 const HELD = 120;
 
 /** `active` turns it off for glass that only sometimes answers a press. */
-export function usePress(ref: RefObject<HTMLElement | null>, active = true): void {
+export function usePress(ref: RefObject<HTMLElement>, active = true): void {
   useEffect(() => {
     const el = ref.current;
     if (!el || !active) return;

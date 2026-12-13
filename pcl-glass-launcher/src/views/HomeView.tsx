@@ -75,6 +75,14 @@ export function HomeView({ onNavigate }: { onNavigate: (v: ViewKey) => void }) {
         </div>
       </Card>
 
+      <Card>
+        <SectionTitle title="LML 官網" />
+        <div className="website-links" style={{display:"flex",gap:14,flexWrap:"wrap"}}>
+          <a href="https://leomc.leoapp.cc.cd/" target="_blank" rel="noreferrer">開啟官網</a>
+          <a href="https://leomc.leoapp.cc.cd/account" target="_blank" rel="noreferrer">帳號管理</a>
+          <a href="https://leomc.leoapp.cc.cd/#contributors" target="_blank" rel="noreferrer">貢獻排行榜</a>
+        </div>
+      </Card>
       {state.settings.showNews && <Card><SectionTitle title={t("Minecraft 新聞")} action={<Button onClick={refreshNews}>{t("重新整理")}</Button>}/>{news.map(n=><article key={n.title} className="news-row"><small>{n.date}</small><h3>{n.title}</h3><p>{n.text}</p>{n.readMoreLink?.startsWith("https://") && <a href={n.readMoreLink} target="_blank" rel="noreferrer">{t("閱讀全文")}</a>}</article>)}{!news.length && <p>{newsError || "載入官方新聞…"}</p>}</Card>}
     </div>
   );

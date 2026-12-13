@@ -6,6 +6,10 @@ export interface JavaState {
   progress: number;
 }
 
+export interface WorldSlot {slot:string;size:number;revision:string;updated:string|null;name:string}
+export interface WorldCredentials {token:string;key:string}
+export interface WorldChoice extends WorldCredentials {id:string;slot:string;world:string}
+
 export interface LaunchAccount {
   server?:string;
   username: string;
@@ -18,6 +22,7 @@ export interface LaunchAccount {
 declare global {
   interface Window {
     lml?: {
+      world:(action:"slots"|"worlds"|"redeem"|"restore",value:unknown,credentials:WorldCredentials)=>Promise<any>;
       cloud:(op:string,body:unknown,token?:string)=>Promise<any>;
       volunteer:(action:"status"|"start"|"stop"|"ranking",input?:{mib:number;ticket:string})=>Promise<any>;
       relay:(action:string,value?:string|number|{port?:number;code?:string;mode:"auto"|"official";ticket?:string|null})=>Promise<any>;
@@ -44,7 +49,7 @@ declare global {
       configureInstance:(version:string,settings:{loader:string;javaPath:string;memoryMb:number|null;args:string;uncapFps?:boolean})=>Promise<string>;
       listVersions: (force?:boolean) => Promise<{ id: string; type: string; url: string }[]>;
       downloadVersion: (id: string) => Promise<unknown>;
-      launchVersion: (id: string, account: LaunchAccount) => Promise<{ pid: number; gameDir: string }>;
+      launchVersion: (id: string, account: LaunchAccount, worldChoice?:WorldChoice) => Promise<{ pid: number; gameDir: string }>;
       onJavaProgress: (cb: (d: { progress: number; stage: string }) => void) => () => void;
       onDownloadProgress: (cb: (d: { id: string; stage: string; progress: number }) => void) => () => void;
       onLaunchLog: (cb: (d: { line: string }) => void) => () => void;
@@ -69,8 +74,8 @@ export async function downloadVersion(id: string) {
   return lml()?.downloadVersion?.(id);
 }
 
-export async function launchVersion(id: string, account: LaunchAccount) {
-  return lml()?.launchVersion?.(id, account);
+export async function launchVersion(id: string, account: LaunchAccount, worldChoice?:WorldChoice) {
+  return lml()?.launchVersion?.(id, account, worldChoice);
 }
 
 export function onLaunchLog(cb: (d: { line: string }) => void) {

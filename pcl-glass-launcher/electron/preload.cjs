@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("lml", {
+  world:(action,value,credentials)=>ipcRenderer.invoke("world:request",action,value,credentials),
   cloud:(op,body,token)=>ipcRenderer.invoke("cloud:request",op,body,token),
   volunteer:(action,input)=>ipcRenderer.invoke("volunteer:request",action,input),
   relay:(action,value)=>ipcRenderer.invoke("relay:room",action,value),
@@ -35,7 +36,7 @@ contextBridge.exposeInMainWorld("lml", {
   configureInstance:(v,s)=>ipcRenderer.invoke("instance:configure",v,s),
   listVersions: force => ipcRenderer.invoke("lml:manifest:list",force),
   downloadVersion: (id) => ipcRenderer.invoke("lml:version:download", id),
-  launchVersion: (id, account) => ipcRenderer.invoke("lml:version:launch", id, account),
+  launchVersion: (id, account, worldChoice) => ipcRenderer.invoke("lml:version:launch", id, account, worldChoice),
 
   onJavaProgress: (cb) => {
     const handler = (_e, data) => cb(data);

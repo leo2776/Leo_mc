@@ -1,3 +1,5 @@
+import {configuredWorld} from "../components/WorldSavePanel";
+import {useSession} from "../auth";
 import {relayPathLabel,useRelayStatus} from "../relayStatus";
 import { t } from "../locale";
 import { useEffect, useRef, useState } from "react";
@@ -12,6 +14,7 @@ import {
 import type { ViewKey } from "../App";
 
 export function LaunchView({ onNavigate, server,clearServer }: {server:string;clearServer:()=>void; onNavigate: (v: ViewKey) => void }) {
+  const session=useSession();
   const {guestPath} = useRelayStatus();
   const state = useLauncherStore();
   const installed = state.versions.filter((v) => v.installed);
@@ -67,7 +70,7 @@ export function LaunchView({ onNavigate, server,clearServer }: {server:string;cl
         uuid: account.type === "microsoft" ? account.uuid : undefined,
         type: account.type,
         memoryMb: state.settings.autoMemory?undefined:state.settings.memoryMb,
-      });
+      },configuredWorld(session));
     } catch (e) {
       setLog((l) => [...l, `✕ ${e instanceof Error ? e.message : "启动失败"}`]);
       setLaunching(false);

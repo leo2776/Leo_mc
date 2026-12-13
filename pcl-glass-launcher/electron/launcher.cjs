@@ -263,7 +263,7 @@ async function fetchVersion(id) {
 /* ------------------------------ 规则判定 ------------------------------ */
 
 function arch() {
-  return process.arch === "x64" ? "x86" : process.arch;
+  return process.arch === "ia32" ? "x86" : process.arch;
 }
 
 function libApplies(lib) {
@@ -333,7 +333,15 @@ async function installVersion(id) {
       if (native) {
         const archive = path.join(dirs.libraries(), native.path);
         await downloadFile(native.url, archive, undefined, native);
-        new AdmZip(archive).extractAllTo(nativesDir, true);
+        const zip=new AdmZip(archive);
+        for(const entry of zip.getEntries()){
+          if(entry.isDirectory || entry.entryName.startsWith("META-INF/")) continue;
+          const target=path.resolve(nativesDir,entry.entryName);
+          if(!target.startsWith(path.resolve(nativesDir)+path.sep))throw Error("無效的原生程式庫路徑");
+          // Windows locks loaded DLLs. Only replace changed bytes.
+          if(fs.existsSync(target) && fs.readFileSync(target).equals(entry.getData()))continue;
+          zip.extractEntryTo(entry,nativesDir,true,true);
+        }
       }
     }
     report("下载依赖库…", 0.25 + (li / libs.length) * 0.35);
@@ -404,7 +412,7 @@ function replaceArgs(args, map) {
   );
 }
 
-async function launchVersion(id, account) {
+async function launchVersion(id, account, afterExit) {
   if(account.type==="microsoft" && !account.accessToken) throw Error("此 Microsoft 帳號尚未授權，請使用離線帳號或官方 Minecraft Launcher。");
   const gameDir = instanceDir(id);
   const settingsFile=path.join(gameDir,"launch-settings.json");
@@ -429,7 +437,7 @@ async function launchVersion(id, account) {
     classpath,
     "classpath_separator": process.platform === "win32" ? ";" : ":",
     launcher_name: "LML",
-    launcher_version: "1.0.0",
+    launcher_version: "1.13.0",
     library_directory: dirs.libraries(),
     assets_root: assetsDir,
     assets_index_name: assetIndex,
@@ -458,6 +466,7 @@ async function launchVersion(id, account) {
     if(forge) jvmArgs=jvmArgs.map(arg=>arg.startsWith("-DignoreList=")?arg+","+path.basename(clientJar):arg);
     gameArgs = replaceArgs([...(version.arguments.game || []),...(forge?.arguments.game || [])].filter((x) => typeof x === "string"), map);
   } else if (version.minecraftArguments) {
+    jvmArgs = ["-Djava.library.path="+dirs.natives(version.id), "-cp", classpath];
     gameArgs = replaceArgs(version.minecraftArguments.split(" "), map);
   }
 
@@ -486,7 +495,10 @@ async function launchVersion(id, account) {
   child.on("error",error=>send("lml:launch:log",{line:error.message}));
   child.stdout.on("data", (d) => send("lml:launch:log", { line: d.toString().trimEnd() }));
   child.stderr.on("data", (d) => send("lml:launch:log", { line: d.toString().trimEnd() }));
-  child.on("close", (code) => send("lml:launch:exit", { code }));
+  child.on("close", (code) => {
+    send("lml:launch:exit", { code });
+    if(code===0 && afterExit)void Promise.resolve().then(afterExit).catch(error=>send("lml:launch:log",{line:"存檔備份失敗："+error.message}));
+  });
   return { pid: child.pid, gameDir };
 }
 
@@ -598,6 +610,7 @@ async function configureInstance(version,settings) {
       id=base+"-copy-"+(++number);
     }
   }
+  try {
   const pending=path.join(dir,".installing");
   fs.writeFileSync(pending,"");
   let forgeProfile;
@@ -619,6 +632,15 @@ async function configureInstance(version,settings) {
   fs.renameSync(temp,filename);
   fs.rmSync(pending,{force:true});
   return id;
+  } catch (error) {
+    // Only quarantine the directory exclusively created above. Preserve files for recovery.
+    try {
+      const failed=path.join(userData,"failed-installs");
+      ensureDir(failed);
+      fs.renameSync(dir,path.join(failed,id+"-"+crypto.randomUUID()));
+    } catch (cleanup) { throw Error(error.message+"（未完成的安裝保留在 "+dir+"）",{cause:error}); }
+    throw error;
+  }
 }
 function discoverInstances() {
   const root=path.join(userData,"instances");
@@ -641,6 +663,7 @@ function discoverInstances() {
   return found;
 }
 module.exports = {
+  instanceDir,
   discoverInstances,
   configureInstance,
   installFabric,instanceFiles,news:async()=> (await getJson("https://launchercontent.mojang.com/v2/news.json")).entries.slice(0,6),

@@ -1,7 +1,7 @@
 import { t } from "../locale";
 import { accountSkin } from "./SkinsView";
-import { authActions, DEFAULT_BACKEND, useSession } from "../auth";
-import { useState } from "react";
+import { authActions, cloud, DEFAULT_BACKEND, useSession } from "../auth";
+import { useEffect, useState } from "react";
 import { Button, Dialog, Modal, Input } from "@glisse";
 import { actions, useLauncherStore } from "../data/store";
 import { Avatar, Card, SectionTitle } from "../components/ui";
@@ -11,6 +11,16 @@ export function AccountsView() {
   const state = useLauncherStore();
   const [open, setOpen] = useState(false);
   const session = useSession();
+  const [profileAvatar,setProfileAvatar]=useState("");
+  useEffect(()=>{
+    let current=true;
+    setProfileAvatar("");
+    if(session?.token){
+      void cloud("profile").then(profile=>{if(current&&profile.avatar)setProfileAvatar(profile.avatar);}).catch(()=>{});
+    }
+    return ()=>{current=false;};
+  },[session?.token]);
+
   const [type, setType] = useState<"lml" | "offline">("offline");
   const [register, setRegister] = useState(false);
   const [password, setPassword] = useState("");
@@ -48,9 +58,11 @@ export function AccountsView() {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <Card>
+        {profileAvatar&&<img width={52} height={52} style={{borderRadius:16,objectFit:"cover"}} alt="LML 帳號頭像" src={"data:image/png;base64,"+profileAvatar}/>}
         <SectionTitle title="LML 帳號"
           sub={session?.mode === "online" ? `已登入 ${session.username} · 可使用同步備份與官網房間` : "登入 LML 帳號即可使用同步備份與官網房間"}
           action={<Button onClick={() => {changeType("lml");setOpen(true);}}>{session?.mode === "online" ? "切換 LML 帳號" : "登入 LML"}</Button>} />
+        {session?.token&&<a href="https://leomc.leoapp.cc.cd/account" target="_blank" rel="noreferrer">在官網設定頭像</a>}
       </Card>
       <Card>
         <SectionTitle title={`遊戲帳號 · ${state.accounts.length}`} sub="管理 Minecraft 的本機玩家名稱"

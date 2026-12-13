@@ -77,7 +77,7 @@ const holds = (item: ComboboxItem, text: string) => labelOf(item).toLowerCase().
 
 // The list's glass, there only while the list is: it bends what's behind it
 // as a menu's card does (see menu.tsx).
-function Surface({ at }: { at: RefObject<HTMLSpanElement | null> }): JSX.Element {
+function Surface({ at }: { at: RefObject<HTMLSpanElement> }): JSX.Element {
   useRefraction(at);
   return <span ref={at} className="lg-glass lg-menu-surface" aria-hidden />;
 }

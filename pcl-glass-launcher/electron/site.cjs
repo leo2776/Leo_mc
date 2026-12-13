@@ -1,13 +1,13 @@
 const origins = ["https://leomc.leoapp.cc.cd", "https://leo-minecraft-launcher.deephouse64.chatgpt.site"];
 async function siteFetch(path, options={}) {
-  if (!/^\/(api\/(cloud\/(?:health|register|login|logout|pull|push|rooms|create|join|leave|status|relay-ticket|volunteer-ticket)|releases|notice\?channel=launcher)|download\/[a-f0-9]{64})$/.test(path)) throw Error("無效的官網路徑");
+  if (!/^\/(api\/(world\/(?:list|redeem|upload|download)|cloud\/(?:health|register|login|logout|pull|push|rooms|create|join|leave|status|profile|relay-ticket|volunteer-ticket)|releases|notice\?channel=launcher)|download\/[a-f0-9]{64})$/.test(path)) throw Error("無效的官網路徑");
   let last;
   for (const origin of origins) {
     const url = origin + path;
     try {
       const response = await fetch(url, {
         ...options, headers: { "User-Agent":"LeoLauncher/1.10.0", ...options.headers },
-        signal:AbortSignal.any([AbortSignal.timeout(path.startsWith("/api/") ? 7000 : 600000), ...(options.signal?[options.signal]:[])]),
+        signal:AbortSignal.any([AbortSignal.timeout(path.startsWith("/api/world/") ? 240000 : path.startsWith("/api/") ? 7000 : 600000), ...(options.signal?[options.signal]:[])]),
         redirect:"error",
       });
       if (response.url !== url || response.status >= 500 || response.status === 403 || response.headers.get("content-type")?.includes("text/html")) {

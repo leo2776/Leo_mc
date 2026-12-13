@@ -52,8 +52,8 @@ export function Card({
   className,
   children,
 }: {
-  dialog: RefObject<HTMLDialogElement | null>;
-  latest: RefObject<Latest>;
+  dialog: RefObject<HTMLDialogElement>;
+  latest: React.MutableRefObject<Latest>;
   /** Whether it's only being drawn ahead of its first opening: empty, unseen, and gone once it has come in. */
   ahead: boolean;
   open: boolean;

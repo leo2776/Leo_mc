@@ -17,13 +17,13 @@ export type MenuEntry = MenuItem | "separator";
 
 // A menu card's glass, there only while the menu is: it bends what's behind
 // it as any glass does (see refraction.ts).
-export function Surface({ at }: { at: RefObject<HTMLSpanElement | null> }): JSX.Element {
+export function Surface({ at }: { at: RefObject<HTMLSpanElement> }): JSX.Element {
   useRefraction(at);
   return <span ref={at} className="lg-glass lg-menu-surface" aria-hidden />;
 }
 
 /** What a menu's card lists, over the plate that lights the row under the pointer. */
-export function Rows({ items, plate }: { items: MenuEntry[]; plate: RefObject<HTMLSpanElement | null> }): JSX.Element {
+export function Rows({ items, plate }: { items: MenuEntry[]; plate: RefObject<HTMLSpanElement> }): JSX.Element {
   // As in a macOS menu, one icon gives every row the icons' column.
   const icons = items.some((item) => item !== "separator" && item.icon != null);
   return (

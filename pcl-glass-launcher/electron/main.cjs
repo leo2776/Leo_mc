@@ -180,7 +180,7 @@ function registerIpc() {
   });
   const {safeStorage}=require("electron");
   ipcMain.handle("cloud:request",async(event,op,body={},ticket="")=>{
-    if(event.sender!==win?.webContents || !/^(health|register|login|logout|pull|push|rooms|create|join|leave|status)$/.test(op))throw Error("無效請求");
+    if(event.sender!==win?.webContents || !/^(health|register|login|logout|pull|push|rooms|create|join|leave|status|profile)$/.test(op))throw Error("無效請求");
     if(!safeStorage.isEncryptionAvailable())throw Error("系統未啟用安全儲存");
     const headers={"Content-Type":"application/json"};
     if(ticket)headers.Authorization="Bearer "+safeStorage.decryptString(Buffer.from(ticket,"base64"));
@@ -269,7 +269,42 @@ function registerIpc() {
   ipcMain.handle("lml:java:ensure", () => launcher.ensureJava());
   ipcMain.handle("lml:manifest:list", (_e,force) => launcher.fetchManifest(force===true));
   ipcMain.handle("lml:version:download", (_e, id) => launcher.downloadVersion(id));
-  ipcMain.handle("lml:version:launch", (_e, id, account) => launcher.launchVersion(id, account));
+  function worldClient(credentials){
+    const token=safeStorage.decryptString(Buffer.from(credentials.token,"base64"));
+    const clear=safeStorage.decryptString(Buffer.from(credentials.key,"base64"));
+    if(!clear.startsWith("LML1:"))throw Error("無效的備份金鑰");
+    return require("./world-client.cjs").createWorldClient(launcher,token,Buffer.from(clear.slice(5),"base64"));
+  }
+  function worldLog(message){
+    if(win&&!win.isDestroyed())win.webContents.send("lml:launch:log",{line:message});
+  }
+  ipcMain.handle("world:request",async(event,action,value,credentials)=>{
+    if(event.sender!==win?.webContents||event.senderFrame?.url!==launcherOrigin+"/")throw Error("無效請求");
+    const client=worldClient(credentials);
+    switch(action){
+      case "slots":return client.slots();
+      case "worlds":return client.worlds(value.id);
+      case "redeem":return client.redeem(value.code);
+      case "restore":return client.restore(value.id,value.slot);
+      default:throw Error("無效操作");
+    }
+  });
+  ipcMain.handle("lml:version:launch", async (event,id,account,worldChoice) => {
+    if(event.sender!==win?.webContents||event.senderFrame?.url!==launcherOrigin+"/")throw Error("無效請求");
+    let save;
+    if(worldChoice?.id===id){
+      try{
+        const client=worldClient(worldChoice);
+        const slot=(await client.slots()).find(entry=>entry.slot===worldChoice.slot);
+        if(!slot||!client.worlds(id).includes(worldChoice.world))throw Error("找不到選取的世界或欄位");
+        save=async()=>{
+          await client.save(id,worldChoice.world,slot.slot,slot.revision);
+          worldLog("已備份世界："+worldChoice.world);
+        };
+      }catch(error){worldLog("本次未安排存檔備份："+error.message);}
+    }
+    return launcher.launchVersion(id,account,save);
+  });
 }
 
 async function createWindow() {

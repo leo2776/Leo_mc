@@ -845,7 +845,7 @@ export function glassUnder(element: HTMLElement): HTMLElement | null {
   return null;
 }
 
-export function useRefraction(ref: RefObject<HTMLElement | null>, selection = false, bendsBackdrop = true): void {
+export function useRefraction(ref: RefObject<HTMLElement>, selection = false, bendsBackdrop = true): void {
   const refit = useRef<(() => void) | null>(null);
   // Its rim is painted before it's first seen. The rest of its fitting, the
   // costlier part, waits for the page to be idle: without this the glass

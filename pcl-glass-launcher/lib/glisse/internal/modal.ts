@@ -44,7 +44,7 @@ export function lock(): () => void {
  * draw it before it's asked for. Returns whether that's under way, and what
  * to call once it's drawn. `shown` is whether the real one is in the page.
  */
-export function useAhead(dialog: RefObject<HTMLDialogElement | null>, shown: boolean, name: string): [boolean, () => void] {
+export function useAhead(dialog: RefObject<HTMLDialogElement>, shown: boolean, name: string): [boolean, () => void] {
   const [ahead, setAhead] = useState(false);
   const done = useRef<((drew?: boolean) => void) | null>(null);
   const busy = useRef(shown);

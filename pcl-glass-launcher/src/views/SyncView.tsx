@@ -1,3 +1,4 @@
+import {WorldSavePanel} from "../components/WorldSavePanel";
 import { upload,restore } from "../cloud";
 import { t } from "../locale";
 import { useEffect, useState } from "react";
@@ -53,6 +54,7 @@ export function SyncView() {
 
   return (
     <div className="view-root sync-view">
+      <WorldSavePanel />
       <div className="sync-header">
         <div className="sync-emblem"><SyncIcon width={30} height={30} /></div>
         <div>

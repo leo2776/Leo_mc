@@ -47,7 +47,7 @@ interface Within {
   /** The id its title takes, which names the modal. */
   title: string;
   /** What scrolls in it. */
-  body: RefObject<HTMLDivElement | null>;
+  body: RefObject<HTMLDivElement>;
   /** Whether a bar lies over the top of what scrolls. */
   bar: boolean;
   close(): void;

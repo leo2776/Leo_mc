@@ -491,7 +491,12 @@ function createRelay({ allocate = allocateTunnel, fetchProbe = fetch, officialAl
       headers: { "User-Agent": "LeoLauncher" },
       redirect: "error",
       signal: AbortSignal.timeout(mode==="official" ? 8500 : 6500),
-    }).catch(() => null);
+    }).catch(error => {
+      if(mode!=="official")return null;
+      if(error.name==="TimeoutError"||error.name==="AbortError"||/timeout/i.test(error.message))throw Error("官網連線逾時，請稍後再試");
+      throw Error("無法連線到官網，請檢查網路");
+    });
+    if(mode==="official" && !probe.ok && probe.status!==404)throw Error("官網房間服務暫時無法使用（HTTP "+probe.status+"）");
     const official = probe?.ok === true;
     if (!official && mode === "official") throw Error("官網找不到這個房間，請確認分享狀態");
     if (!official) {
