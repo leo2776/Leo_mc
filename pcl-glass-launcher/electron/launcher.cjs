@@ -491,11 +491,32 @@ async function launchVersion(id, account, afterExit) {
   send("lml:launch:log", { line: `启动：${java.path}` });
   send("lml:launch:log", { line: `Minecraft ${version.id} · Java ${version.javaVersion?.majorVersion || 8}` });
 
-  const child = spawn(java.path, cmd, { cwd: gameDir, env: process.env, stdio: ["ignore", "pipe", "pipe"] });
-  child.on("error",error=>send("lml:launch:log",{line:error.message}));
-  child.stdout.on("data", (d) => send("lml:launch:log", { line: d.toString().trimEnd() }));
-  child.stderr.on("data", (d) => send("lml:launch:log", { line: d.toString().trimEnd() }));
+  // Keep Java independent of the launcher window. Use the matching GUI runtime on Windows.
+  const gui=java.path.replace(/java[.]exe$/i,"javaw.exe");
+  const exe=process.platform==="win32" && fs.existsSync(gui)?gui:java.path;
+  const child=spawn(exe,cmd,{cwd:gameDir,env:process.env,detached:true,windowsHide:true,stdio:["ignore","pipe","pipe"]});
+  let buffer="",timer=null,dropped=false;
+  function flush(){
+    clearTimeout(timer);
+    timer=null;
+    const line=buffer.trimEnd();
+    buffer="";
+    if(line)send("lml:launch:log",{line:(dropped?"… 部分輸出已省略，完整遊戲紀錄請查看 logs/latest.log\n":"")+line});
+    dropped=false;
+  }
+  function collect(text){
+    buffer+=text;
+    if(buffer.length>8192){buffer=buffer.slice(-8192);dropped=true;}
+    timer??=setTimeout(flush,350);
+  }
+  child.on("error",error=>collect(error.message));
+  for(const stream of [child.stdout,child.stderr]){
+    stream.setEncoding("utf8");
+    stream.on("data",collect);
+    stream.on("error",error=>collect(error.message));
+  }
   child.on("close", (code) => {
+    flush();
     send("lml:launch:exit", { code });
     if(code===0 && afterExit)void Promise.resolve().then(afterExit).catch(error=>send("lml:launch:log",{line:"存檔備份失敗："+error.message}));
   });

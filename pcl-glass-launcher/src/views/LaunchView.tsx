@@ -32,7 +32,7 @@ export function LaunchView({ onNavigate, server,clearServer }: {server:string;cl
 
   useEffect(() => {
     getJavaState().then(setJava);
-    const offLog = onLaunchLog((d) => setLog((l) => [...l.slice(-299), d.line]));
+    const offLog = onLaunchLog((d) => setLog((l) => [...l.slice(-299), d.line].join("\n").slice(-32768).split("\n").slice(-300)));
     const offExit = onLaunchExit((d) => {
       setLaunching(false);
       setLog((l) => [...l, `进程退出，代码 ${d.code ?? "未知"}`]);
