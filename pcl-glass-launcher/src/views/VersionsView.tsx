@@ -1,6 +1,6 @@
 import { t } from "../locale";
 import { DownloadView } from "./DownloadView";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Dialog, Glass, Input, Modal, ModalClose, Select, Switch } from "@glisse";
 import { actions, useLauncherStore } from "../data/store";
 import { Card, SectionTitle } from "../components/ui";
@@ -17,6 +17,10 @@ const LOADERS: { value: Loader; label: string }[] = [
 
 export function VersionsView({openDownloads}:{openDownloads:()=>void}) {
   const state = useLauncherStore();
+  const [builds,setBuilds]=useState<Record<string,string>>({});
+  useEffect(()=>{
+    window.lml?.discoverInstances().then(rows=>setBuilds(Object.fromEntries(rows.map(row=>[row.id,row.loaderVersion || ""])))).catch(()=>{});
+  },[state.versions.length]);
   const [renameTarget, setRenameTarget] = useState<GameVersion | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<GameVersion | null>(null);
@@ -49,7 +53,7 @@ export function VersionsView({openDownloads}:{openDownloads:()=>void}) {
                   {v.isDefault && <span style={{ display: "inline-flex", alignItems: "center", gap: 3, fontSize: 11, color: "hsl(140 70% 60%)" }}><CheckIcon width={13} height={13} />{t("默认")}</span>}
                 </div>
                 <div style={{ fontSize: 12, opacity: 0.55 }}>
-                  {loaderLabel(v.loader)} · {v.sizeMb} MB · {t("上次遊玩")} {v.lastPlayed ?? "—"}
+                  {loaderLabel(v.loader)} {builds[v.id]} · {v.sizeMb} MB · {t("上次遊玩")} {v.lastPlayed ?? "—"}
                 </div>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, opacity: 0.7 }}>

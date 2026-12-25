@@ -1,12 +1,13 @@
 import { instanceGameVersion, numberedLabel } from "../data/instance";
 import { t } from "../locale";
+import { Accelerator } from "./Accelerator";
 import { ModPage, type ModHit } from "./ModPage";
 import { useEffect, useState } from "react";
 import { Button, Glass, SearchField, SegmentedControl, Select } from "@glisse";
 import { actions, useLauncherStore } from "../data/store";
 import { Card, Stars, formatCount } from "../components/ui";
 import type { PackItem } from "../data/types";
-import { isDesktop, listRemoteVersions, downloadVersion, onDownloadProgress } from "../host";
+import { isDesktop, listRemoteVersions, downloadVersion, onDownloadProgress, type LoaderCatalog } from "../host";
 import {
   CubeIcon, PackageIcon, GridIcon, PictureIcon, SunIcon, LayersIcon, DownloadIcon, CheckIcon,
 } from "../icons";
@@ -54,7 +55,26 @@ export function DownloadView({instance,back,openDownloads}:{instance?:import("..
 
   const [setup,setSetup]=useState("");
   const [loader,setLoader]=useState<"vanilla"|"fabric"|"quilt"|"forge"|"neoforge">("vanilla");
+  const [catalog,setCatalog]=useState<LoaderCatalog>();
+  const [pin,setPin]=useState("");
+  const [filter,setFilter]=useState("");
+  const [reloadBuilds,setReloadBuilds]=useState(0);
+  const [buildError,setBuildError]=useState("");
+  const [boost,setBoost]=useState(false);
   const [uncapFps,setUncapFps]=useState(false);
+  const current=catalog?.game===setup && catalog.loader===loader ? catalog : undefined;
+  const selectedBuild=current?.builds.find(b=>b.version===pin);
+  const availableBuilds=current?.builds.filter(b=>b.version.toLowerCase().includes(filter.trim().toLowerCase())) || [];
+  useEffect(()=>{
+    let live=true;
+    setCatalog(undefined);setFilter("");setPin("");setBuildError("");
+    if (setup && loader!=="vanilla") {
+      window.lml!.loaderVersions(setup,loader,reloadBuilds>0)
+        .then(data=>{if(live){setCatalog(data);setPin(data.recommended);}})
+        .catch(e=>{if(live)setBuildError(String(e));});
+    }
+    return ()=>{live=false;};
+  },[setup,loader,reloadBuilds]);
   const shader=cat==="shader";
   const [javaPath,setJavaPath]=useState("");
   const [memory,setMemory]=useState("");
@@ -69,8 +89,9 @@ export function DownloadView({instance,back,openDownloads}:{instance?:import("..
     setDownloadError((previous) => ({ ...previous, [id]: "" }));
     setBusy((b) => ({ ...b, [id]: 0 }));
     try {
-      await downloadVersion(id);
-      const configured=await window.lml!.configureInstance(id,{loader,javaPath,memoryMb:memory?Number(memory):null,args,uncapFps});
+      if(loader!=="vanilla" && !selectedBuild) throw Error(t("請選擇載入器版本"));
+      if(loader!=="forge" && loader!=="neoforge") await downloadVersion(id);
+      const configured=await window.lml!.configureInstance(id,{loader,loaderVersion:selectedBuild?.version,javaPath,memoryMb:memory?Number(memory):null,args,uncapFps});
       actions.importVersion(numberedLabel(loader==="vanilla"?id:id+" · "+loader,configured),loader,configured);
       setSetup("");
       setBusy((b) => ({ ...b, [id]: 1 }));
@@ -183,6 +204,7 @@ export function DownloadView({instance,back,openDownloads}:{instance?:import("..
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      {instance && boost && <Accelerator id={folder} close={()=>setBoost(false)} done={loadFiles}/>}
       {instance && <header className="instance-header">
         <Button onClick={back}>‹ {t("實例管理")}</Button>
         <div className="instance-heading"><span className="instance-icon"><CubeIcon width={27} height={27}/></span><div><h1>{instance.label}</h1><p>Minecraft {target} · {vanilla?t("原版"):instance.loader}</p></div></div>
@@ -193,7 +215,7 @@ export function DownloadView({instance,back,openDownloads}:{instance?:import("..
         </div>
       </header>}
       {instance && !browsing && <section className="mod-browser instance-library">
-        <div className="mod-tools"><h2>{t("已安裝模組")}</h2>{!vanilla && <><Button onClick={loadFiles}>{t("重新整理")}</Button><Button variant="filled" onClick={()=>setLibrary(false)}>{t("探索模組")}</Button></>}</div>
+        <div className="mod-tools"><h2>{t("已安裝模組")}</h2>{!vanilla && <><Button onClick={loadFiles}>{t("重新整理")}</Button><Button onClick={()=>setBoost(true)}>{t("模組加速器")}</Button><Button variant="filled" onClick={()=>setLibrary(false)}>{t("探索模組")}</Button></>}</div>
         {vanilla ? <><p>{t("原版實例請從下載遊戲建立有模組載入器的實例。")}</p><Button variant="filled" onClick={openDownloads}>{t("下載遊戲")}</Button></> : fileError ? <p role="alert">{fileError}</p> : !filesReady ? <p role="status">{t("正在讀取檔案…")}</p> : files.length ? <ul>{files.map(f=><li key={f}>{f}</li>)}</ul> : <p>{t("此實例尚未安裝模組。")}</p>}
       </section>}
       {browsing && !selected && <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
@@ -206,13 +228,25 @@ export function DownloadView({instance,back,openDownloads}:{instance?:import("..
 
       {cat==="version" && <div className="mod-tools"><Button onClick={reload} disabled={loadingList}>{loadingList?"更新中…":t("重新整理版本")}</Button><label className="check-label"><input className="launcher-check" type="checkbox" checked={showSnapshots} onChange={e=>setShowSnapshots(e.target.checked)}/> {t("包含快照與歷史版本")}</label>{manifestError && <span role="alert">{manifestError}</span>}</div>}
       {setup && <div className="install-shade"><section role="dialog" aria-label={t("安裝遊戲")} className="setup-form"><h2>{t("安裝 Minecraft")} {setup}</h2>
-        <label>{t("模組框架")} <Select aria-label={t("模組框架")} value={loader} onValueChange={v=>setLoader(v as typeof loader)} items={[{value:"vanilla",label:t("原版")},{value:"fabric",label:"Fabric Loader"},{value:"quilt",label:"Quilt Loader"},{value:"forge",label:"Forge"},{value:"neoforge",label:"NeoForge"}]}/></label>
+        <label>{t("模組框架")} <Select aria-label={t("模組框架")} value={loader} disabled={busy[setup]!=null} onValueChange={v=>{setReloadBuilds(0);setLoader(v as typeof loader);}} items={[{value:"vanilla",label:t("原版")},{value:"fabric",label:"Fabric Loader"},{value:"quilt",label:"Quilt Loader"},{value:"forge",label:"Forge"},{value:"neoforge",label:"NeoForge"}]}/></label>
+        {loader!=="vanilla" && <div className="build-picker">
+          <div className="mod-tools"><strong>{t("載入器版本")}</strong><small>{current?.builds.length}</small>
+            <Button size="sm" disabled={busy[setup]!=null || (!buildError && !current)} onClick={()=>setReloadBuilds(n=>n+1)}>{t("重新整理")}</Button></div>
+          {buildError ? <span role="alert">{buildError}</span> : !current ? <small role="status">{t("讀取版本中…")}</small> : <>
+            <input aria-label={t("搜尋版本號")} placeholder={t("搜尋版本號")} value={filter} disabled={busy[setup]!=null}
+              onChange={e=>{setFilter(e.target.value);setPin("");}}/>
+            {availableBuilds.length ? <Select aria-label={t("載入器版本")} disabled={busy[setup]!=null} value={pin}
+              onValueChange={setPin} items={availableBuilds.map(b=>({value:b.version,label:b.version+
+                (b.version===current.recommended?" · "+t("建議"):"")+(b.stable?"":" · "+t("測試版"))}))}/> : <small>{t("找不到版本")}</small>}
+            {current.stale && <small>{t("無法連線，顯示上次清單")}</small>}
+          </>}
+        </div>}
         <label>Java <Button onClick={async()=>{const file=await window.lml!.chooseJava();if(file)setJavaPath(file);}}>{javaPath || t("自動選擇 · 瀏覽…")}</Button></label>
         {javaPath && <Button onClick={()=>setJavaPath("")}>{t("使用自動選擇")}</Button>}
         <label>{t("實例記憶體（MB）")}<input type="number" min="512" max="65536" placeholder={t("設定使用的記憶體")} value={memory} onChange={e=>setMemory(e.target.value)}/></label>
         <label className="check-label"><input className="launcher-check" type="checkbox" checked={uncapFps} onChange={e=>setUncapFps(e.target.checked)}/> {t("解除 FPS 上限並關閉垂直同步")}</label><label>{t("額外 JVM 參數")}<textarea value={args} onChange={e=>setArgs(e.target.value)} placeholder={t("選填，每行一個參數")}/></label>
         {downloadError[setup] && <p role="alert">{downloadError[setup]}</p>}
-        <div><Button disabled={busy[setup]!=null && !downloadError[setup]} onClick={()=>dlRemote(setup)}>{busy[setup]!=null?t("安裝中…"):t("下載並安裝")}</Button> <Button disabled={busy[setup]!=null} onClick={()=>setSetup("")}>{t("取消")}</Button></div>
+        <div><Button disabled={busy[setup]!=null || (loader!=="vanilla" && !selectedBuild)} onClick={()=>dlRemote(setup)}>{busy[setup]!=null?t("安裝中…"):t("下載並安裝")}</Button> <Button disabled={busy[setup]!=null} onClick={()=>setSetup("")}>{t("取消")}</Button></div>
       </section></div>}
       {cat === "version" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -232,7 +266,7 @@ export function DownloadView({instance,back,openDownloads}:{instance?:import("..
                   ) : p === 1 ? (
                     <Button size="sm" icon={<CheckIcon />} onClick={()=>{setBusy(b=>{const next={...b};delete next[v.id];return next;});setSetup(v.id);}}>安裝其他配置</Button>
                   ) : (
-                    <Button size="sm" variant="filled" icon={<DownloadIcon />} onClick={() => {setSetup(v.id);setLoader("vanilla");setJavaPath("");setMemory("");setArgs("");}}>{t("下载")}</Button>
+                    <Button size="sm" variant="filled" icon={<DownloadIcon />} onClick={() => {setSetup(v.id);setReloadBuilds(0);setUncapFps(false);setLoader("vanilla");setJavaPath("");setMemory("");setArgs("");}}>{t("下载")}</Button>
                   )}
                 </Card>
               );

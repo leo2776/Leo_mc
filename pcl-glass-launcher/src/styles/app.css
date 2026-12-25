@@ -342,3 +342,15 @@ body {
 .launcher-credits div + div {border-top:1px solid var(--panel-edge)}
 .launcher-credits dt {font-weight:650}
 .launcher-credits dd {margin:0;font-size:13px;opacity:.8}
+.build-picker {display:grid;gap:8px;min-width:0;padding:12px;border:1px solid #8cabc34d;border-radius:14px}
+.build-picker .mod-tools {margin:0;gap:8px}
+.build-picker .mod-tools small {flex:1}
+.build-picker .lg-picker, .build-picker .lg-picker-trigger {width:100%;min-width:0}
+.build-picker input {min-width:0}
+.install-shade section.boost {width:min(500px,88vw);overflow-wrap:anywhere;gap:10px}
+.boost h2,.boost p {margin:0}
+.boost small {display:block;opacity:.78}
+.boost .boost-row {display:grid;grid-template-columns:22px minmax(135px,1fr) minmax(90px,43%);align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #91aab738}
+.boost .boost-row small:last-child {text-align:right}
+.boost .boost-row span small {margin-top:3px;text-align:left}
+.boost .mod-tools {margin:6px 0 0}

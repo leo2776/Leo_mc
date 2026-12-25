@@ -1,3 +1,11 @@
+export interface LoaderCatalog {
+  game:string; loader:string; recommended:string; stale?:boolean;
+  builds:{version:string;stable:boolean}[];
+}
+export interface AcceleratorItem {
+  id:string; title:string; focus:string; status:string; version?:string; filename?:string;
+}
+
 export interface JavaState {
   available: boolean;
   source: "system" | "portable" | "none";
@@ -34,7 +42,7 @@ declare global {
       onUpdateProgress: (listener:(progress:number)=>void) => () => void;
       windowControl: (action: "minimize" | "toggle-maximize" | "close") => Promise<void>;
       onWindowMaximized: (listener: (maximized: boolean) => void) => () => void;
-      discoverInstances:()=>Promise<{id:string;version:string;loader:import("./data/types").Loader}[]>;
+      discoverInstances:()=>Promise<{id:string;version:string;loader:import("./data/types").Loader;loaderVersion?:string}[]>;
       lookupSkin:(name:string)=>Promise<{name:string;image:string}>;
       importSkin:()=>Promise<{name:string;image:string}|null>;
       readFavorites:()=>Promise<import("./views/ModPage").ModHit[]>;
@@ -46,7 +54,11 @@ declare global {
       getJavaState: () => Promise<JavaState>;
       ensureJava: () => Promise<JavaState>;
       chooseJava:()=>Promise<string>;
-      configureInstance:(version:string,settings:{loader:string;javaPath:string;memoryMb:number|null;args:string;uncapFps?:boolean})=>Promise<string>;
+      loaderVersions:(game:string,loader:string,refresh:boolean)=>Promise<LoaderCatalog>;
+      acceleratorPlan:(id:string,refresh?:boolean)=>Promise<{items:AcceleratorItem[]}>;
+      applyAccelerator:(id:string,items:string[])=>Promise<{installed:string[]}>;
+      undoAccelerator:(id:string)=>Promise<{removed:string[];unchanged:string[]}>;
+      configureInstance:(version:string,settings:{loader:string;loaderVersion?:string;javaPath:string;memoryMb:number|null;args:string;uncapFps?:boolean})=>Promise<string>;
       listVersions: (force?:boolean) => Promise<{ id: string; type: string; url: string }[]>;
       downloadVersion: (id: string) => Promise<unknown>;
       launchVersion: (id: string, account: LaunchAccount, worldChoice?:WorldChoice) => Promise<{ pid: number; gameDir: string }>;

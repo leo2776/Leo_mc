@@ -248,6 +248,10 @@ function registerIpc() {
     url.protocol="https:";
     return {name:player.name,image:skinImage(Buffer.from(await (await fetchSkin(url)).arrayBuffer()))};
   });
+  ipcMain.handle("loader:versions",(_e,v,l,refresh)=>launcher.loaderVersions(v,l,refresh));
+  ipcMain.handle("accelerator:plan",(_e,id,refresh)=>launcher.acceleratorPlan(id,refresh));
+  ipcMain.handle("accelerator:apply",(_e,id,items)=>launcher.applyAccelerator(id,items));
+  ipcMain.handle("accelerator:undo",(_e,id)=>launcher.undoAccelerator(id));
   ipcMain.handle("instance:configure",(_e,v,s)=>launcher.configureInstance(v,s));
   ipcMain.handle("java:choose",async()=>{const result=await require("electron").dialog.showOpenDialog(win,{title:"選擇 Java",properties:["openFile"],filters:[{name:"Java",extensions:["exe"]}]});return result.filePaths[0] || "";});
   ipcMain.handle("fabric:install",(_e,v,id)=>launcher.installFabric(v,id));

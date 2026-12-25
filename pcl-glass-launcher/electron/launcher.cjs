@@ -8,9 +8,11 @@ const { URL } = require("node:url");
 const { promisify } = require("node:util");
 const { pipeline } = require("node:stream/promises");
 const AdmZip = require("adm-zip");
+const { eachLimit, concurrency, verify, rememberDownload, readAssetCache, heapMb } = require("./launch-cache.cjs");
 
 const MANIFEST_URL = "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json";
 const javaDownloads=new Map();
+const loaders = require("./loader-builds.cjs");
 
 let userData = "";
 let send = () => {};
@@ -48,6 +50,7 @@ function getJson(url) {
           return reject(new Error(`HTTP ${res.statusCode}`));
         }
         let body = "";
+        res.on("error", reject);
         res.setEncoding("utf8");
         res.on("data", (c) => (body += c));
         res.on("end", () => {
@@ -62,30 +65,28 @@ function getJson(url) {
   });
 }
 
-async function downloadFile(url, dest, onProgress, expected) {
+const transfers = new Map();
+function downloadFile(url, dest, onProgress, expected, cache) {
+  const key = dest + "\0" + (expected?.sha1 || url);
+  if (!transfers.has(key)) {
+    transfers.set(key, retryDownload(url, dest, onProgress, expected, cache).finally(() => transfers.delete(key)));
+  }
+  return transfers.get(key);
+}
+
+async function retryDownload(url, dest, onProgress, expected, cache) {
   for (let attempt = 0; ; attempt++) {
-    try { return await downloadOnce(url, dest, onProgress, expected); }
+    try { return await downloadOnce(url, dest, onProgress, expected, cache); }
     catch (error) {
       if (attempt >= 2 || /HTTP 40[134]/.test(error.message)) throw error;
       await new Promise(resolve => setTimeout(resolve, 500 * 2 ** attempt));
     }
   }
 }
-const verifiedFiles=new Map();
-async function downloadOnce(url, dest, onProgress, expected) {
-  if (expected) {
-    const info=fs.statSync(dest,{throwIfNoEntry:false});
-    if(info?.size===expected.size) {
-      const stamp=[info.size,info.mtimeMs,info.ctimeMs,expected.sha1].join(":");
-      if(verifiedFiles.get(dest)===stamp) return dest;
-      const digest=crypto.createHash("sha1").update(fs.readFileSync(dest)).digest("hex");
-      if(digest===expected.sha1) {
-        if(verifiedFiles.size>=25000) verifiedFiles.clear();
-        verifiedFiles.set(dest,stamp);
-        return dest;
-      }
-    }
-  }
+async function downloadOnce(url, dest, onProgress, expected, cache) {
+  if (expected && await verify(dest, expected, cache)) return dest;
+  const hash = expected && crypto.createHash("sha1");
+  let received = 0;
   const partial = `${dest}.${crypto.randomUUID()}.part`;
   try {
     await new Promise((resolve, reject) => {
@@ -103,11 +104,15 @@ async function downloadOnce(url, dest, onProgress, expected) {
           }
           ensureDir(path.dirname(dest));
           const total = Number(res.headers["content-length"] || 0);
-          let got = 0;
+          let lastReport = 0;
           const ws = fs.createWriteStream(partial);
           res.on("data", (c) => {
-            got += c.length;
-            if (onProgress) onProgress(total ? got / total : 0);
+            received += c.length;
+            hash?.update(c);
+            if (onProgress && (Date.now() - lastReport >= 80 || received === total)) {
+              onProgress(total ? received / total : 0);
+              lastReport = Date.now();
+            }
           });
           pipeline(res, ws).then(resolve, reject);
         })
@@ -116,17 +121,14 @@ async function downloadOnce(url, dest, onProgress, expected) {
     };
     doGet(url);
     });
-    if (expected) {
-      const bytes = fs.readFileSync(partial);
-      const digest = crypto.createHash("sha1").update(bytes).digest("hex");
-      if (bytes.length !== expected.size || digest !== expected.sha1) {
-        throw new Error(`文件校验失败：${path.basename(dest)}`);
-      }
+    if (expected && ((expected.size !== undefined && received !== expected.size) || hash.digest("hex") !== expected.sha1)) {
+      throw new Error("檔案校驗失敗 " + path.basename(dest));
     }
-    fs.renameSync(partial, dest);
+    await fs.promises.rename(partial, dest);
+    if (expected) await rememberDownload(dest, expected, cache);
     return dest;
   } finally {
-    fs.rmSync(partial, { force: true });
+    await fs.promises.rm(partial, { force: true });
   }
 }
 
@@ -294,17 +296,25 @@ function libPath(lib) {
 
 const activeDownloads = new Map();
 
-function downloadVersion(id) {
+function downloadVersion(id, force = false) { return prepareVersion(id, force); }
+function prepareVersion(id, force, metadata) {
+  if (force && activeDownloads.has(id)) return activeDownloads.get(id).then(() => downloadVersion(id, true));
   if (!activeDownloads.has(id)) {
-    activeDownloads.set(id, installVersion(id).finally(() => activeDownloads.delete(id)));
+    activeDownloads.set(id, installVersion(id, force, metadata).finally(() => activeDownloads.delete(id)));
   }
   return activeDownloads.get(id);
 }
 
-async function installVersion(id) {
+async function installVersion(id, force, metadata) {
   if(!/^[\w][\w.-]*$/.test(id)) throw Error("無效的 Minecraft 版本");
-  const version = await fetchVersion(id);
-  const report = (stage, p) => send("lml:download:progress", { id, stage, progress: Math.min(1, p) });
+  const version = metadata?.id === id ? metadata : await fetchVersion(id);
+  let previousStage, lastReport = 0;
+  const report = (stage, p) => {
+    if (stage === previousStage && Date.now() - lastReport < 100 && p < 1) return;
+    previousStage = stage;
+    lastReport = Date.now();
+    send("lml:download:progress", { id, stage, progress: Math.min(1, p) });
+  };
 
   // 1. 客户端 jar
   ensureDir(dirs.versions(id));
@@ -319,8 +329,7 @@ async function installVersion(id) {
   ensureDir(nativesDir);
   const libs = (version.libraries || []).filter(libApplies);
   let li = 0;
-  for (const lib of libs) {
-    li += 1;
+  await eachLimit(libs, concurrency.libraries, async lib => {
     if (lib.downloads && lib.downloads.artifact) {
       const jarPath = path.join(dirs.libraries(), libPath(lib));
       const artifact = lib.downloads.artifact;
@@ -344,34 +353,27 @@ async function installVersion(id) {
         }
       }
     }
-    report("下载依赖库…", 0.25 + (li / libs.length) * 0.35);
-  }
+    report("下载依赖库…", 0.25 + (++li / libs.length) * 0.35);
+  });
 
   // 3. 资源索引与资产
   if (version.assetIndex) {
     ensureDir(path.join(dirs.assets(), "indexes"));
     const indexFile = path.join(dirs.assets(), "indexes", `${version.assetIndex.id}.json`);
     await downloadFile(version.assetIndex.url, indexFile, undefined, version.assetIndex);
-    const index = JSON.parse(fs.readFileSync(indexFile, "utf8"));
+    const index = JSON.parse(await fs.promises.readFile(indexFile, "utf8"));
     const objects = [...new Map(Object.values(index.objects || {}).map((obj) => [obj.hash, obj])).values()];
-    let oi = 0;
-    let next = 0;
-    let failure;
-    await Promise.all(Array.from({ length: 16 }, async () => {
-      while (!failure && next < objects.length) {
-        const { hash, size } = objects[next++];
-        const dest = path.join(dirs.assets(), "objects", hash.slice(0, 2), hash);
-        const url = `https://resources.download.minecraft.net/${hash.slice(0, 2)}/${hash}`;
-        try {
-          await downloadFile(url, dest, undefined, { sha1: hash, size });
-          oi += 1;
-          if (oi % 10 === 0) report("下载游戏资源…", 0.6 + (oi / objects.length) * 0.39);
-        } catch (error) {
-          failure = error;
-        }
-      }
-    }));
-    if (failure) throw failure;
+    const cache = await readAssetCache(dirs.assets(), version.assetIndex.sha1, force);
+    let done = 0;
+    await eachLimit(objects, concurrency.assets, async ({ hash, size }) => {
+      if (!/^[a-f0-9]{40}$/.test(hash)) throw Error("資源索引不完整");
+      const subdir = hash.slice(0, 2);
+      const dest = path.join(dirs.assets(), "objects", subdir, hash);
+      const url = "https://resources.download.minecraft.net/" + subdir + "/" + hash;
+      await downloadFile(url, dest, undefined, { sha1: hash, size }, cache);
+      if (++done % 10 === 0) report("下载游戏资源…", 0.6 + (done / objects.length) * 0.39);
+    });
+    await cache.save();
   }
 
   report("完成", 1);
@@ -412,15 +414,31 @@ function replaceArgs(args, map) {
   );
 }
 
+const activeGames = new Set();
+const accelerator = require("./accelerator.cjs").createAccelerator({
+  instanceDir, getJson, downloadFile, running:id=>activeGames.has(id)
+});
+
 async function launchVersion(id, account, afterExit) {
+  if (accelerator.busy(id) || activeGames.has(id)) throw Error("此實例正在更新或執行中");
+  activeGames.add(id);
+  try { return await startGame(id, account, afterExit); }
+  catch (error) { activeGames.delete(id); throw error; }
+}
+
+async function startGame(id, account, afterExit) {
   if(account.type==="microsoft" && !account.accessToken) throw Error("此 Microsoft 帳號尚未授權，請使用離線帳號或官方 Minecraft Launcher。");
   const gameDir = instanceDir(id);
   const settingsFile=path.join(gameDir,"launch-settings.json");
   const settings=fs.existsSync(settingsFile)?JSON.parse(fs.readFileSync(settingsFile,"utf8")):{};
   const marker=path.join(gameDir,"fabric.json");
-  const fabric=settings.loader!=="vanilla" && fs.existsSync(marker)?JSON.parse(fs.readFileSync(marker,"utf8")):null;
-  const version = await downloadVersion(settings.version || fabric?.version || id);
-  const java = await ensureJava(version.javaVersion?.majorVersion || 8,settings.javaPath);
+  const fabric=(!settings.loader || ["fabric","quilt"].includes(settings.loader)) && fs.existsSync(marker)?JSON.parse(fs.readFileSync(marker,"utf8")):null;
+  const game = settings.version || fabric?.version || id;
+  if (!/^[\w][\w.-]*$/.test(game)) throw Error("無效的 Minecraft 版本");
+  const meta = await fetchVersion(game);
+  const [version, java] = await Promise.all([
+    prepareVersion(game, false, meta), ensureJava(meta.javaVersion?.majorVersion || 8, settings.javaPath)
+  ]);
 
   const clientJar = path.join(dirs.versions(version.id), `${version.id}.jar`);
 
@@ -429,7 +447,13 @@ async function launchVersion(id, account, afterExit) {
   const assetIndex = version.assetIndex ? version.assetIndex.id : "legacy";
   const forge=settings.forgeProfile?JSON.parse(fs.readFileSync(path.join(dirs.versions(settings.forgeProfile),settings.forgeProfile+".json"),"utf8")):null;
   const forgeJars=(forge?.libraries || []).filter(lib=>libApplies(lib) && lib.downloads?.artifact).map(lib=>libPath(lib)).filter(relative=>fs.existsSync(path.join(dirs.libraries(),relative)));
-  const classpath=forge?buildClasspath(version,clientJar,forgeJars,gameDir,dirs.libraries()):buildClasspath(version,clientJar,fabric?.jars,gameDir);
+  const loaderRoot = fabric?.shared ? path.join(dirs.libraries(), "lml-meta") : path.join(gameDir, "fabric-libraries");
+  if (fabric?.shared) {
+    if (!fabric.jars?.length || fabric.jars.some(jar => !fs.existsSync(path.join(loaderRoot,jar)))) {
+      await installFabric(version.id,id,fabric.framework,fabric.loader);
+    }
+  }
+  const classpath=forge?buildClasspath(version,clientJar,forgeJars,gameDir,dirs.libraries()):buildClasspath(version,clientJar,fabric?.jars,gameDir,loaderRoot);
   const uuid = account.uuid || offlineUUID(account.username);
 
   const map = {
@@ -437,7 +461,7 @@ async function launchVersion(id, account, afterExit) {
     classpath,
     "classpath_separator": process.platform === "win32" ? ";" : ":",
     launcher_name: "LML",
-    launcher_version: "1.13.0",
+    launcher_version: "1.13.1",
     library_directory: dirs.libraries(),
     assets_root: assetsDir,
     assets_index_name: assetIndex,
@@ -477,8 +501,8 @@ async function launchVersion(id, account, afterExit) {
     if(major>1||major===1&&minor>=20||version.arguments?.game?.some(x=>JSON.stringify(x).includes("--quickPlayMultiplayer")))gameArgs.push("--quickPlayMultiplayer",account.server);
     else gameArgs.push("--server",match[1],"--port",match[2]||"25565");
   }
-  const automatic=Math.max(512,Math.min(4096,Math.floor(os.freemem()/1048576/2/256)*256));
-  const maximum=settings.memoryMb || account.memoryMb || automatic;
+  const maximum=settings.memoryMb || account.memoryMb || heapMb(instanceFiles(id).length);
+  send("lml:launch:log", { line: "JVM 記憶體上限 " + maximum + " MiB" });
   const memory=[`-Xms${Math.min(maximum,512)}M`,`-Xmx${maximum}M`];
   const cmd = [
     ...memory,
@@ -516,6 +540,7 @@ async function launchVersion(id, account, afterExit) {
     stream.on("error",error=>collect(error.message));
   }
   child.on("close", (code) => {
+    activeGames.delete(id);
     flush();
     send("lml:launch:exit", { code });
     if(code===0 && afterExit)void Promise.resolve().then(afterExit).catch(error=>send("lml:launch:log",{line:"存檔備份失敗："+error.message}));
@@ -531,28 +556,69 @@ function instanceFiles(id,shader=false) {
   const folder=path.join(instanceDir(id),shader?"shaderpacks":"mods");
   return fs.existsSync(folder)?fs.readdirSync(folder).filter(name=>name.endsWith(shader?".zip":".jar")).sort():[];
 }
-async function installFabric(version,id,framework="fabric") {
-  if(!/^[0-9][0-9a-zA-Z.-]*$/.test(version)) throw Error("無效的遊戲版本");
-  const folder=instanceDir(id);
-  const base=(framework==="quilt"?"https://meta.quiltmc.org/v3/versions/loader/":"https://meta.fabricmc.net/v2/versions/loader/")+version;
-  const builds=await getJson(base);
-  const loader=builds.find(entry=>entry.loader.stable ?? !entry.loader.version.includes("-"))?.loader.version;
-  if(!loader) throw Error("找不到相容的穩定版");
-  const profile=await getJson(base+"/"+loader+"/profile/json");
-  const jars=[];
-  for(const lib of profile.libraries){
-    const [group,name,v]=lib.name.split(":");
-    const relative=group.replaceAll(".","/")+"/"+name+"/"+v+"/"+name+"-"+v+".jar";
-    const dest=path.join(folder,"fabric-libraries",relative);
-    await downloadFile(new URL(relative,lib.url).href,dest,undefined,lib.sha1 && lib.size ? lib : undefined);
-    jars.push(relative);
+function loaderVersions(game, loader, refresh = false) {
+  return loaders.catalog(userData, game, loader, refresh);
+}
+
+async function checksum(url) {
+  const res = await fetch(url + ".sha1", {signal:AbortSignal.timeout(15000)});
+  if (!res.ok) throw Error("無法取得檔案校驗碼 HTTP " + res.status);
+  const value = (await res.text()).trim().split(/\s/)[0].toLowerCase();
+  if (!/^[0-9a-f]{40}$/.test(value)) throw Error("無效的檔案校驗碼");
+  return value;
+}
+
+async function installFabric(version,id,framework="fabric",pinned="") {
+  if (!["fabric","quilt"].includes(framework)) throw Error("無效的模組載入器");
+  const folder = instanceDir(id);
+  const loader = await loaders.resolveBuild(userData,version,framework,pinned);
+  const base = loaders.base[framework] + version;
+  const profileFile = path.join(userData,".lml-loaders",framework + "-" + version + "-" + loader + ".profile");
+  let profile;
+  try {
+    const prior = JSON.parse(await fs.promises.readFile(profileFile,"utf8"));
+    if (prior.inheritsFrom === version && prior.libraries?.length && prior.libraries.every(x=>x.sha1)) profile=prior;
+  } catch { /* Cache is optional. */ }
+  const cached = !!profile;
+  if (!profile) profile = await getJson(base + "/" + loader + "/profile/json");
+  if (profile.inheritsFrom !== version || !profile.mainClass || !profile.libraries?.length)
+    throw Error("載入器設定不符合所選遊戲版本");
+  const files = profile.libraries.map(lib => {
+    const parts = lib.name.split(":");
+    if (parts.length !== 3 || !parts.every(part => /^[\w+.-]+$/.test(part) && !part.includes("..") && !part.startsWith(".")))
+      throw Error("不支援的程式庫格式 " + lib.name);
+    const [group, name, v] = parts;
+    const relative = group.replaceAll(".","/") + "/" + name + "/" + v + "/" + name + "-" + v + ".jar";
+    const url = new URL(relative, lib.url);
+    if (url.protocol !== "https:" || !["maven.fabricmc.net","maven.quiltmc.org","libraries.minecraft.net","repo.maven.apache.org"].includes(url.hostname))
+      throw Error("無效的程式庫網址");
+    return { relative, url:url.href, sha1:lib.sha1, size:lib.size };
+  });
+  if (!files.some(f => f.relative.includes("/" + framework + "-loader/" + loader + "/")))
+    throw Error("回傳的載入器與指定版本不同");
+  await eachLimit(files, concurrency.libraries, async file => {
+    const dest = path.join(dirs.libraries(), "lml-meta", file.relative);
+    file.sha1 ||= await checksum(file.url);
+    await downloadFile(file.url, dest, undefined, {sha1:file.sha1, size:file.size});
+  });
+  if (!cached) {
+    const part = profileFile + "." + crypto.randomUUID();
+    try {
+      const libraries = profile.libraries.map((lib,i)=>({...lib,sha1:files[i].sha1}));
+      await fs.promises.mkdir(path.dirname(profileFile),{recursive:true});
+      await fs.promises.writeFile(part,JSON.stringify({...profile,libraries}));
+      await fs.promises.rename(part,profileFile);
+    } catch { await fs.promises.rm(part,{force:true}).catch(()=>{}); }
   }
-  const marker=path.join(folder,"fabric.json");
-  const temp=marker+"."+crypto.randomUUID();
-  fs.writeFileSync(temp,JSON.stringify({version,loader,framework,jars,mainClass:profile.mainClass}));
-  fs.renameSync(temp,marker);
+  await fs.promises.mkdir(folder,{recursive:true});
+  const marker = path.join(folder,"fabric.json");
+  const temp = marker + "." + crypto.randomUUID();
+  const info = {version,loader,framework,shared:true,jars:files.map(f=>f.relative),mainClass:profile.mainClass};
+  await fs.promises.writeFile(temp,JSON.stringify(info));
+  await fs.promises.rename(temp,marker);
   return loader;
 }
+
 async function downloadMod(project, version, instance=version, releaseId, shader=false) {
   if (!/^[a-zA-Z0-9]+$/.test(project) || !/^[0-9][a-zA-Z0-9.-]+$/.test(version)) throw new Error("無效的版本");
   const dir=instanceDir(instance);
@@ -574,35 +640,30 @@ async function downloadMod(project, version, instance=version, releaseId, shader
 let installerQueue=Promise.resolve();
 
 async function installForgeFamily(version,id,framework,settings) {
-  const match=/^1\.(\d+)(?:\.(\d+))?$/.exec(version);
-  const isNeo=framework==="neoforge";
-  if(!match) throw Error("找不到 "+version+" 的 "+framework+" 安裝格式，請選擇官方支援的 Minecraft 正式版");
-  const minor=Number(match[1]);
-  const patch=Number(match[2] || 0);
-  if(isNeo && (minor<20 || minor===20 && patch<2)) throw Error("此 Minecraft 版本請選 Forge。NeoForge 安裝從 1.20.2 起支援。");
-  if(!isNeo && minor<17) throw Error("此啟動器的 Forge 安裝支援從 Minecraft 1.17 起。");
-  const origin=isNeo?"https://maven.neoforged.net/releases/":"https://maven.minecraftforge.net/";
-  const group=isNeo?"net/neoforged/neoforge":"net/minecraftforge/forge";
-  let build;
-  if(isNeo) {
-    const response=await fetch(origin+group+"/maven-metadata.xml",{signal:AbortSignal.timeout(15000)});
-    if(!response.ok) throw Error("NeoForge 版本清單無法讀取");
-    const prefix=minor+"."+patch+".";
-    build=[...(await response.text()).matchAll(/<version>([\d.]+)<\/version>/g)].map(m=>m[1]).filter(v=>v.startsWith(prefix)).sort((a,b)=>b.localeCompare(a,undefined,{numeric:true}))[0];
-  } else {
-    const {promos}=await getJson("https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json");
-    const candidate=promos[version+"-recommended"] || promos[version+"-latest"];
-    if(candidate) build=version+"-"+candidate;
-  }
-  if(!build || !/^[\d.-]+$/.test(build)) throw Error("找不到 "+version+" 的 "+framework+" 相容版本");
-  const game=await downloadVersion(version);
+  const isNeo = framework === "neoforge";
+  const origin = isNeo ? "https://maven.neoforged.net/releases/" : "https://maven.minecraftforge.net/";
+  const group = isNeo ? "net/neoforged/neoforge" : "net/minecraftforge/forge";
+  const build = isNeo ? settings.loaderVersion : version + "-" + settings.loaderVersion;
+  const game = await downloadVersion(version);
+  const known = isNeo ? "neoforge-" + build : version + "-forge-" + settings.loaderVersion;
+  try {
+    const profile = JSON.parse(await fs.promises.readFile(path.join(dirs.versions(known),known+".json"),"utf8"));
+    if (profile.id === known && profile.inheritsFrom === version && profile.mainClass && profile.arguments && profile.libraries?.length) {
+      const jars = profile.libraries.filter(libApplies).map(lib=>lib.downloads?.artifact).filter(Boolean);
+      if (jars.length && jars.every(jar => {
+        const info = fs.statSync(path.join(dirs.libraries(),jar.path), {throwIfNoEntry:false});
+        return info?.isFile() && info.size && (!jar.size || info.size === jar.size);
+      })) return known;
+    }
+  } catch { /* An incomplete loader installation must be repaired. */ }
   const java=await ensureJava(game.javaVersion?.majorVersion || 21,settings.javaPath);
   const artifact=group.split("/").at(-1);
-  const installer=path.join(instanceDir(id),"installer",artifact+"-"+build+"-installer.jar");
-  if(!fs.existsSync(installer)) await downloadFile(origin+group+"/"+build+"/"+path.basename(installer),installer);
+  const installer = path.join(userData,".lml-installers",artifact+"-"+build+"-installer.jar");
+  const location = origin + group + "/" + build + "/" + path.basename(installer);
+  await downloadFile(location, installer, undefined, {sha1:await checksum(location)});
   const archive=new AdmZip(installer);
   const loader=JSON.parse(archive.readAsText("version.json"));
-  if(loader.inheritsFrom!==version || !/^[\w.-]+$/.test(loader.id)) throw Error("安裝檔的目標 Minecraft 版本不符");
+  if(loader.inheritsFrom!==version || loader.id!==known || !/^[\w.-]+$/.test(loader.id)) throw Error("安裝檔的目標 Minecraft 版本不符");
   const officialProfiles=path.join(userData,"launcher_profiles.json");
   if(!fs.existsSync(officialProfiles)) fs.writeFileSync(officialProfiles,JSON.stringify({profiles:{},version:3}),{flag:"wx"});
   const baseFile=path.join(dirs.versions(version),version+".json");
@@ -617,8 +678,8 @@ async function installForgeFamily(version,id,framework,settings) {
 async function configureInstance(version,settings) {
   if(!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(version) || !["fabric","quilt","vanilla","forge","neoforge"].includes(settings.loader)) throw Error("無效的安裝設定");
   if(settings.javaPath && (!path.isAbsolute(settings.javaPath) || !/^javaw?\.exe$/i.test(path.basename(settings.javaPath)) || !fs.existsSync(settings.javaPath))) throw Error("請選擇有效的 Java 執行檔");
-  if(settings.memoryMb!==null && (!Number.isInteger(settings.memoryMb)||settings.memoryMb<512||settings.memoryMb>65536)) throw Error("記憶體範圍為 512–65536 MB");
-  const jvmArgs=settings.args.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  if(settings.memoryMb!=null && (!Number.isInteger(settings.memoryMb)||settings.memoryMb<512||settings.memoryMb>65536)) throw Error("記憶體範圍為 512–65536 MB");
+  const jvmArgs=(settings.args || "").split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
   if(jvmArgs.some(x=>!x.startsWith("-") || /^-Xm[xs]/i.test(x))) throw Error("每行請輸入一個 JVM 參數，記憶體請使用專屬欄位");
   const base=settings.loader==="vanilla"?version:version+"-"+settings.loader;
   ensureDir(path.join(userData,"instances"));
@@ -635,12 +696,14 @@ async function configureInstance(version,settings) {
   const pending=path.join(dir,".installing");
   fs.writeFileSync(pending,"");
   let forgeProfile;
+  const loaderVersion = settings.loader === "vanilla" ? undefined :
+    await loaders.resolveBuild(userData,version,settings.loader,settings.loaderVersion || "");
   if(["forge","neoforge"].includes(settings.loader)) {
-    const install=installerQueue.then(()=>installForgeFamily(version,id,settings.loader,settings));
+    const install=installerQueue.then(()=>installForgeFamily(version,id,settings.loader,{...settings,loaderVersion}));
     installerQueue=install.catch(()=>{});
     forgeProfile=await install;
   }
-  else if(settings.loader!=="vanilla") await installFabric(version,id,settings.loader);
+  else if(loaderVersion) await installFabric(version,id,settings.loader,loaderVersion);
   if(settings.uncapFps) {
     const options=path.join(dir,"options.txt");
     const before=fs.existsSync(options)?fs.readFileSync(options,"utf8"):"";
@@ -649,7 +712,7 @@ async function configureInstance(version,settings) {
   }
   const filename=path.join(dir,"launch-settings.json");
   const temp=filename+"."+crypto.randomUUID();
-  fs.writeFileSync(temp,JSON.stringify({version,loader:settings.loader,forgeProfile,javaPath:settings.javaPath,memoryMb:settings.memoryMb,jvmArgs}));
+  fs.writeFileSync(temp,JSON.stringify({version,loader:settings.loader,loaderVersion,forgeProfile,javaPath:settings.javaPath,memoryMb:settings.memoryMb,jvmArgs}));
   fs.renameSync(temp,filename);
   fs.rmSync(pending,{force:true});
   return id;
@@ -679,12 +742,18 @@ function discoverInstances() {
     const loader=settings?.loader || (loaderProfile ? loaderProfile.framework || "fabric" : "vanilla");
     if(!["vanilla","fabric","quilt","forge","neoforge"].includes(loader)) continue;
     if(!settings && !loaderProfile && !fs.existsSync(path.join(dirs.versions(version),version+".jar"))) continue;
-    found.push({id:entry.name,version,loader});
+    const loaderVersion=settings?.loaderVersion || loaderProfile?.loader ||
+      settings?.forgeProfile?.replace(/^neoforge-|^.+?-forge-/,"");
+    found.push({id:entry.name,version,loader,...(loaderVersion?{loaderVersion}:{})});
   }
   return found;
 }
 module.exports = {
   instanceDir,
+  loaderVersions,
+  acceleratorPlan:accelerator.plan,
+  applyAccelerator:accelerator.apply,
+  undoAccelerator:accelerator.undo,
   discoverInstances,
   configureInstance,
   installFabric,instanceFiles,news:async()=> (await getJson("https://launchercontent.mojang.com/v2/news.json")).entries.slice(0,6),
@@ -697,18 +766,3 @@ module.exports = {
   launchVersion,
   offlineUUID,
 };
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
